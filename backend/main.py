@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 import models
 import schemas
 from database import Base, SessionLocal, engine, get_db
-from intelligence import generate_insight, score_lead
+from intelligence.company_analysis import generate_insight, score_lead
 
 SEED = [
     dict(company_name="TechCorp Solutions", industry="Enterprise Software", contact_name="Sarah Johnson",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./api";
+import { api } from "./services/api";
 import LeadList from "./components/LeadList.jsx";
 import LeadDetail from "./components/LeadDetail.jsx";
 import IntelligencePanel from "./components/IntelligencePanel.jsx";

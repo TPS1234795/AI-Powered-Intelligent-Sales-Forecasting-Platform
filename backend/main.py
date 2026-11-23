@@ -1,3 +1,4 @@
+
 import csv
 import io
 from contextlib import asynccontextmanager
@@ -737,6 +738,30 @@ def get_outreach_analytics(
 ):
 
     return outreach.analytics(db)
+
+
+# =========================================================
+# MILESTONE 2: GET ALL OUTREACH CAMPAIGNS FOR A LEAD
+# =========================================================
+
+@app.get("/api/leads/{lead_id}/outreach/campaigns")
+def get_lead_campaigns(
+    lead_id: int,
+    db: Session = Depends(get_db)
+):
+
+    get_lead_or_404(db, lead_id)
+
+    return (
+        db.query(models.OutreachCampaign)
+        .filter(
+            models.OutreachCampaign.lead_id == lead_id
+        )
+        .order_by(
+            models.OutreachCampaign.created_at.desc()
+        )
+        .all()
+    )
 
 
 # =========================================================

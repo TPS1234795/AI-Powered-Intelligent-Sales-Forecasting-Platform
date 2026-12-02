@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-import outreach
-import scoring
+from routers import outreach
+from routers import scoring
+from routers import crm, conversations
 
 from database import Base, SessionLocal, engine, get_db
 from intelligence import generate_insight
@@ -134,7 +135,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="SalesGenie AI",
-    version="2.0.0",
+    description=(
+        "AI Sales Assistant and Lead Intelligence Platform "
+        "with CRM Integration and Conversation Intelligence."
+    ),
+    version="3.0.0",
     lifespan=lifespan
 )
 
@@ -147,6 +152,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
+
+
+# =========================================================
+# MILESTONE 3 - ROUTER REGISTRATION
+# =========================================================
+
+# Keep the existing Milestone 1 and 2 routes in this file.
+# Register only the new Milestone 3 routers here.
+app.include_router(crm.router)
+app.include_router(conversations.router)
 
 
 # =========================================================

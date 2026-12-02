@@ -828,7 +828,7 @@ def qualification_for(priority: str) -> str:
     )
 
 
-# ---------------------------------------------------------
+ 
 # COMPLETE LEAD SCORING
 # ---------------------------------------------------------
 
@@ -909,10 +909,9 @@ def score_lead_full(lead) -> dict:
     }
 
 
-# ---------------------------------------------------------
+ 
 # SAVE LEAD SCORE TO DATABASE
-# ---------------------------------------------------------
-
+ 
 def rescore(db, lead) -> "models.LeadScore":
 
     """Calculate and store a fresh lead score."""

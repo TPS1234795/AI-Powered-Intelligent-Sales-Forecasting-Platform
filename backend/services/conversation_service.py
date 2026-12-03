@@ -4,64 +4,131 @@ import llm
 
 
 def summarize_transcript(transcript: str) -> dict:
-    """Summarize a sales transcript with LLM and fallback."""
+    """Generate a sales meeting summary using Gemini/OpenAI."""
+
+    transcript = (transcript or "").strip()
+
+    if not transcript:
+        return {
+            "summary": "No transcript provided.",
+            "key_points": [],
+            "action_items": [],
+            "sentiment": "neutral",
+            "outcome": "Review required",
+            "source": "extractive-fallback"
+        }
 
     prompt = f"""
-Analyze this sales meeting transcript.
-Do not invent facts.
+You are an expert sales meeting analyst.
 
-Return JSON with keys:
-summary (string),
-key_points (array of strings),
-action_items (array of objects with task, owner, due_date),
-sentiment (positive, neutral, or negative),
-outcome (short string).
+Analyze the following sales meeting transcript.
+Use ONLY facts present in the transcript. Do not invent information.
+
+Return one valid JSON object with exactly these keys:
+
+{{
+    "summary": "A concise meeting summary",
+    "key_points": ["Important point 1", "Important point 2"],
+    "action_items": [
+        {{
+            "task": "Action to perform",
+            "owner": "Responsible person or Unassigned",
+            "due_date": "Due date or Not specified"
+        }}
+    ],
+    "sentiment": "positive, neutral, or negative",
+    "outcome": "Short meeting outcome"
+}}
 
 Transcript:
 {transcript[:18000]}
 """
 
-    data, provider = llm.generate_json(
-        prompt,
-        temperature=0.2
-    )
+    try:
+        data, provider_name = llm.generate_json(
+            prompt,
+            temperature=0.2
+        )
 
-    if data and isinstance(data.get("summary"), str):
+        print("Conversation AI provider:", provider_name)
+        print("Conversation AI response:", data)
 
-        return {
-            "summary": data["summary"][:5000],
+        if isinstance(data, dict):
 
-            "key_points": (
-                data.get("key_points")
-                if isinstance(data.get("key_points"), list)
-                else []
-            ),
+            summary = data.get("summary")
 
-            "action_items": (
-                data.get("action_items")
-                if isinstance(data.get("action_items"), list)
-                else []
-            ),
+            if isinstance(summary, str) and summary.strip():
 
-            "sentiment": data.get("sentiment", "neutral"),
+                key_points = data.get("key_points", [])
 
-            "outcome": data.get(
-                "outcome",
-                "Needs follow-up"
-            ),
+                if not isinstance(key_points, list):
+                    key_points = []
 
-            "source": provider
-        }
+                action_items = data.get("action_items", [])
 
-    # Fallback if AI API is unavailable
+                if not isinstance(action_items, list):
+                    action_items = []
 
+                # Normalize action item fields.
+                normalized_actions = []
+
+                for item in action_items:
+                    if isinstance(item, dict):
+                        normalized_actions.append({
+                            "task": item.get("task", "Not specified"),
+                            "owner": item.get(
+                                "owner",
+                                item.get("assignee", "Unassigned")
+                            ),
+                            "due_date": item.get(
+                                "due_date",
+                                item.get("deadline", "Not specified")
+                            )
+                        })
+
+                sentiment = str(
+                    data.get("sentiment", "neutral")
+                ).lower()
+
+                if sentiment not in (
+                    "positive", "neutral", "negative"
+                ):
+                    sentiment = "neutral"
+
+                return {
+                    "summary": summary.strip()[:5000],
+                    "key_points": [
+                        str(point) for point in key_points[:10]
+                    ],
+                    "action_items": normalized_actions[:20],
+                    "sentiment": sentiment,
+                    "outcome": str(
+                        data.get("outcome", "Needs follow-up")
+                    )[:500],
+                    "source": (
+                        provider_name
+                        if provider_name in ("gemini", "openai")
+                        else "ai"
+                    )
+                }
+
+        print("AI did not return a valid summary. Using fallback.")
+
+    except Exception as error:
+        print(
+            "Conversation summarization error:",
+            type(error).__name__,
+            str(error)
+        )
+
+    # Rule-based fallback
     sentences = [
-        s.strip()
-        for s in re.split(
+        sentence.strip()
+        for sentence in re.split(
             r"(?<=[.!?])\s+",
             transcript
         )
-        if s.strip()
+        if sentence.strip()
     ]
 
     summary = (

@@ -4,14 +4,19 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 import models
+
 from schemas_m3 import CRMSyncRequest
 from services.crm_service import sync_contacts
+from services.hubspot import hubspot_service
+
 
 router = APIRouter(
     prefix="/api/integrations/crm",
     tags=["Milestone 3 - CRM Integration"]
 )
 
+
+# Generic CRM synchronization
 
 @router.post("/{platform}/sync")
 def sync_crm(
@@ -27,10 +32,7 @@ def sync_crm(
         )
 
     except ValueError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=str(exc)
-        )
+        raise HTTPException(status_code=422, detail=str(exc))
 
     except Exception as exc:
         db.rollback()
@@ -46,9 +48,48 @@ def crm_webhook(
     payload: CRMSyncRequest,
     db: Session = Depends(get_db)
 ):
-    """Generic inbound CRM webhook."""
     return sync_crm(platform, payload, db)
 
+
+# HubSpot connection status
+
+@router.get("/hubspot/status")
+def hubspot_status():
+    try:
+        return hubspot_service.get_status()
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"HubSpot connection error: {str(exc)}"
+        )
+
+
+# Import HubSpot contacts into SalesGenie
+
+@router.post("/hubspot/pull")
+def pull_hubspot_contacts(
+    limit: int = 100,
+    db: Session = Depends(get_db)
+):
+    try:
+        return hubspot_service.pull_contacts(db, limit)
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail=f"HubSpot synchronization failed: {str(exc)}"
+        )
+
+
+# CRM synchronization logs
 
 @router.get("/logs")
 def crm_sync_logs(
@@ -63,6 +104,8 @@ def crm_sync_logs(
         models.CRMSyncLog.created_at.desc()
     ).limit(limit).all()
 
+
+# CRM contact mappings
 
 @router.get("/mappings/{lead_id}")
 def lead_crm_mappings(

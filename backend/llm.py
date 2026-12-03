@@ -2,8 +2,7 @@
 """
 Shared LLM helper (Gemini or OpenAI).
 
-Always returns None on failure so callers can fall back
-to rule-based logic or email templates.
+Returns None on failure so callers can use fallback logic.
 """
 
 import json
@@ -12,97 +11,41 @@ import re
 from typing import Optional, Tuple
 
 import httpx
+from dotenv import load_dotenv
 
+load_dotenv()
 
-# ---------------------------------------------------------
-# CONFIGURATION
-# ---------------------------------------------------------
 
 def _timeout() -> float:
-    """Get API request timeout from environment variables."""
-
     try:
-        return float(
-            os.getenv("LLM_TIMEOUT_SECONDS", "15")
-        )
-
+        return float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
     except ValueError:
-        return 15.0
+        return 30.0
 
-
-# ---------------------------------------------------------
-# SELECT AI PROVIDER
-# ---------------------------------------------------------
 
 def provider() -> str:
-    """
-    Return the configured AI provider.
+    choice = os.getenv("LLM_PROVIDER", "").strip().lower()
 
-    Supported providers:
-    - Gemini
-    - OpenAI
-    - None (rule-based fallback)
-    """
+    has_gemini = bool(os.getenv("GEMINI_API_KEY"))
+    has_openai = bool(os.getenv("OPENAI_API_KEY"))
 
-    choice = os.getenv(
-        "LLM_PROVIDER",
-        ""
-    ).strip().lower()
-
-    has_gemini = bool(
-        os.getenv("GEMINI_API_KEY")
-    )
-
-    has_openai = bool(
-        os.getenv("OPENAI_API_KEY")
-    )
-
-    # Disable AI when rules-only mode is selected.
     if choice in ("none", "off", "rules"):
         return "none"
 
-    # Use Gemini if configured.
     if choice == "gemini":
+        return "gemini" if has_gemini else "none"
 
-        return (
-            "gemini"
-            if has_gemini
-            else "none"
-        )
-
-    # Use OpenAI if configured.
     if choice == "openai":
+        return "openai" if has_openai else "none"
 
-        return (
-            "openai"
-            if has_openai
-            else "none"
-        )
-
-    # Automatically select an available provider.
-    return (
-        "gemini"
-        if has_gemini
-        else "openai"
-        if has_openai
-        else "none"
+    return "gemini" if has_gemini else (
+        "openai" if has_openai else "none"
     )
 
 
-# ---------------------------------------------------------
-# PARSE JSON RESPONSE
-# ---------------------------------------------------------
-
 def _parse_json(text: str) -> Optional[dict]:
-    """
-    Convert AI-generated text into a Python dictionary.
-
-    Handles normal JSON and JSON wrapped in Markdown fences.
-    """
-
     text = (text or "").strip()
 
-    # Remove Markdown code fences.
     text = re.sub(
         r"^```(?:json)?\s*|\s*```$",
         "",
@@ -110,79 +53,47 @@ def _parse_json(text: str) -> Optional[dict]:
     )
 
     try:
-
         data = json.loads(text)
-
     except json.JSONDecodeError:
-
-        # Try extracting a JSON object from the response.
-        match = re.search(
-            r"\{.*\}",
-            text,
-            re.S
-        )
+        match = re.search(r"\{.*\}", text, re.S)
 
         if not match:
             return None
 
         try:
-
-            data = json.loads(
-                match.group(0)
-            )
-
+            data = json.loads(match.group(0))
         except json.JSONDecodeError:
-
             return None
 
-    return (
-        data
-        if isinstance(data, dict)
-        else None
-    )
+    return data if isinstance(data, dict) else None
 
-
-# ---------------------------------------------------------
-# GENERATE JSON USING GEMINI OR OPENAI
-# ---------------------------------------------------------
 
 def generate_json(
     prompt: str,
     temperature: float = 0.4
 ) -> Tuple[Optional[dict], str]:
 
-    """
-    Ask the configured AI provider to generate JSON.
-
-    Returns:
-        (response_dictionary, provider_name)
-
-    If an API request fails, returns:
-        (None, provider_name)
-    """
-
     name = provider()
 
     try:
 
-        # -------------------------------------------------
         # GEMINI API
-        # -------------------------------------------------
-
         if name == "gemini":
 
             model = os.getenv(
                 "GEMINI_MODEL",
-                "gemini-2.5-flash"
+                "gemini-3.5-flash-lite"
             )
 
-            response = httpx.post(
+            api_key = os.getenv("GEMINI_API_KEY")
 
+            if not api_key:
+                return None, name
+
+            response = httpx.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
 
-                params={
-                    "key": os.getenv("GEMINI_API_KEY")
-                },
+                params={"key": api_key},
 
                 timeout=_timeout(),
 
@@ -190,21 +101,16 @@ def generate_json(
                     "contents": [
                         {
                             "parts": [
-                                {
-                                    "text": prompt
-                                }
+                                {"text": prompt}
                             ]
                         }
                     ],
-
                     "generationConfig": {
-                        "responseMimeType": "application/json",
-                        "temperature": temperature
+                        "responseMimeType": "application/json"
                     }
                 }
             )
 
-            # Raise an exception for unsuccessful HTTP responses.
             response.raise_for_status()
 
             result = response.json()
@@ -214,51 +120,39 @@ def generate_json(
                 ["content"]["parts"][0]["text"]
             )
 
-            return (
-                _parse_json(generated_text),
-                name
-            )
+            return _parse_json(generated_text), name
 
-        # -------------------------------------------------
         # OPENAI API
-        # -------------------------------------------------
-
         if name == "openai":
 
-            response = httpx.post(
+            api_key = os.getenv("OPENAI_API_KEY")
 
+            if not api_key:
+                return None, name
+
+            response = httpx.post(
                 "https://api.openai.com/v1/chat/completions",
 
                 headers={
-                    "Authorization": (
-                        f"Bearer {os.getenv('OPENAI_API_KEY')}"
-                    )
+                    "Authorization": f"Bearer {api_key}"
                 },
 
                 timeout=_timeout(),
 
                 json={
-
                     "model": os.getenv(
                         "OPENAI_MODEL",
                         "gpt-4o-mini"
                     ),
-
                     "temperature": temperature,
-
                     "response_format": {
                         "type": "json_object"
                     },
-
                     "messages": [
-
                         {
                             "role": "system",
-                            "content": (
-                                "Reply with a single JSON object only."
-                            )
+                            "content": "Reply with a single valid JSON object only."
                         },
-
                         {
                             "role": "user",
                             "content": prompt
@@ -276,14 +170,16 @@ def generate_json(
                 ["message"]["content"]
             )
 
-            return (
-                _parse_json(generated_text),
-                name
-            )
+            return _parse_json(generated_text), name
 
-    except Exception:
+    except httpx.HTTPStatusError as error:
+        print(
+            f"LLM HTTP ERROR ({name}):",
+            error.response.status_code,
+            error.response.text
+        )
 
-        # Do not crash the application if AI is unavailable.
-        return None, name
+    except Exception as error:
+        print(f"LLM ERROR ({name}): {type(error).__name__}: {error}")
 
-    return None, "none"
+    return None, name

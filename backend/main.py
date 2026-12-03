@@ -3,7 +3,7 @@ import csv
 import io
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from routers import hubspot
+
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -158,10 +158,10 @@ app.add_middleware(
 # MILESTONE 3 - ROUTER REGISTRATION
 # =========================================================
 
- 
+# Keep the existing Milestone 1 and 2 routes in this file.
+# Register only the new Milestone 3 routers here.
 app.include_router(crm.router)
 app.include_router(conversations.router)
-app.include_router(hubspot.router)
 
 
 # =========================================================

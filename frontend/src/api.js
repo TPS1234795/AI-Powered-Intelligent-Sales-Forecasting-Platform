@@ -38,6 +38,25 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  capabilities: () => request("/integrations/crm/capabilities"),
+  crmLogs: () => request("/integrations/crm/logs"),
+  crmMappings: () => request("/integrations/crm/mappings"),
+  hubspotContacts: (params = {}) =>
+    request("/integrations/crm/hubspot/contacts?" + new URLSearchParams(params)),
+  syncContacts: (platform, records) =>
+    request(`/integrations/crm/${platform}/sync`, {
+      method: "POST", body: JSON.stringify({ records }),
+    }),
+  conversations: () => request("/conversations?limit=200"),
+  summarize: (meeting) => request("/conversations/summarize", {
+    method: "POST", body: JSON.stringify(meeting),
+  }),
+  transcribe: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request("/conversations/transcribe", { method: "POST", body: form });
+  },
+  meetingDraft: (id) => request(`/conversations/${id}/draft`, { method: "POST" }),
 
   // =====================================================
   // MILESTONE 1: BASIC APIs

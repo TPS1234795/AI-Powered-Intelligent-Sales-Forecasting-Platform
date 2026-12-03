@@ -29,10 +29,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
 
         external_id = str(data.pop("external_id"))
 
-        status = data.get("lead_status") or "New"
-
-        if status not in models.STAGES:
-            status = "New"
+        status = data.get("lead_status")
 
         mapping = (
             db.query(models.CRMContactMapping)
@@ -83,7 +80,8 @@ def sync_contacts(db, platform: str, records: list) -> dict:
             if key in data and data[key] is not None:
                 setattr(lead, key, data[key])
 
-        lead.lead_status = status
+        if status in models.STAGES:
+            lead.lead_status = status
 
         db.flush()
 
@@ -101,8 +99,6 @@ def sync_contacts(db, platform: str, records: list) -> dict:
             mapping.lead_id = lead.lead_id
             mapping.last_synced_at = datetime.utcnow()
             mapping.sync_status = "synced"
-
-    db.commit()
 
     log = models.CRMSyncLog(
         crm_platform=platform,

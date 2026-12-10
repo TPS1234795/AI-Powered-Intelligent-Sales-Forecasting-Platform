@@ -15,6 +15,7 @@ import schemas
 from routers import outreach
 from routers import scoring
 from routers import crm, conversations
+from routers import sales_dashboard
 
 from database import Base, SessionLocal, engine, get_db
 from intelligence import generate_insight
@@ -155,13 +156,14 @@ app.add_middleware(
 
 
 # =========================================================
-# MILESTONE 3 - ROUTER REGISTRATION
+# MILESTONE 3 4 - ROUTER REGISTRATION
 # =========================================================
 
 # Keep the existing Milestone 1 and 2 routes in this file.
 # Register only the new Milestone 3 routers here.
 app.include_router(crm.router)
 app.include_router(conversations.router)
+app.include_router(sales_dashboard.router)
 
 
 # =========================================================

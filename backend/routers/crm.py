@@ -1,19 +1,22 @@
 
-import os
 from fastapi import APIRouter, Depends, HTTPException
-from services.milestone_providers import hubspot_page
 from sqlalchemy.orm import Session
 
 from database import get_db
 import models
+
 from schemas_m3 import CRMSyncRequest
 from services.crm_service import sync_contacts
+from services.hubspot import hubspot_service
+
 
 router = APIRouter(
     prefix="/api/integrations/crm",
     tags=["Milestone 3 - CRM Integration"]
 )
 
+
+# Generic CRM synchronization
 
 @router.post("/{platform}/sync")
 def sync_crm(
@@ -29,10 +32,7 @@ def sync_crm(
         )
 
     except ValueError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=str(exc)
-        )
+        raise HTTPException(status_code=422, detail=str(exc))
 
     except Exception as exc:
         db.rollback()
@@ -48,9 +48,48 @@ def crm_webhook(
     payload: CRMSyncRequest,
     db: Session = Depends(get_db)
 ):
-    """Generic inbound CRM webhook."""
     return sync_crm(platform, payload, db)
 
+
+# HubSpot connection status
+
+@router.get("/hubspot/status")
+def hubspot_status():
+    try:
+        return hubspot_service.get_status()
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"HubSpot connection error: {str(exc)}"
+        )
+
+
+# Import HubSpot contacts into SalesGenie
+
+@router.post("/hubspot/pull")
+def pull_hubspot_contacts(
+    limit: int = 100,
+    db: Session = Depends(get_db)
+):
+    try:
+        return hubspot_service.pull_contacts(db, limit)
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail=f"HubSpot synchronization failed: {str(exc)}"
+        )
+
+
+# CRM synchronization logs
 
 @router.get("/logs")
 def crm_sync_logs(
@@ -66,25 +105,7 @@ def crm_sync_logs(
     ).limit(limit).all()
 
 
-@router.get("/capabilities")
-def capabilities():
-    return {
-        "hubspot_configured": bool(os.getenv("HUBSPOT_ACCESS_TOKEN", "").strip()),
-        "transcription_configured": bool(os.getenv("GROQ_API_KEY", "").strip()),
-    }
-
-
-@router.get("/hubspot/contacts")
-async def preview_contacts(after: str = None, external_id: str = None):
-    return await hubspot_page(after, external_id)
-
-
-@router.get("/mappings")
-def contact_mappings(db: Session = Depends(get_db)):
-    return db.query(models.CRMContactMapping).order_by(
-        models.CRMContactMapping.last_synced_at.desc()
-    ).all()
-
+# CRM contact mappings
 
 @router.get("/mappings/{lead_id}")
 def lead_crm_mappings(

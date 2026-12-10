@@ -99,3 +99,20 @@ def forecast_sales(forecast_months=6):
         ),
         "forecast": forecast_data
     }
+
+
+def forecast_deals(forecast_months=6):
+    """Forecast monthly distinct orders (a deal-volume proxy in this dataset)."""
+    if not isinstance(forecast_months, int) or not 1 <= forecast_months <= 12:
+        raise ValueError("forecast_months must be between 1 and 12")
+    df = pd.read_csv(DATA_PATH, encoding="latin1")
+    if not {"Order Date", "Order ID"}.issubset(df.columns):
+        raise ValueError("Dataset needs Order Date and Order ID columns")
+    df["Order Date"] = pd.to_datetime(df["Order Date"], errors="coerce")
+    df = df.dropna(subset=["Order Date", "Order ID"])
+    monthly = df.set_index("Order Date").resample("MS")["Order ID"].nunique().asfreq("MS", fill_value=0)
+    if len(monthly) < 24:
+        raise ValueError("At least 24 months of order history are required")
+    fitted = ExponentialSmoothing(monthly, trend="add", seasonal="add", seasonal_periods=12, initialization_method="estimated").fit(optimized=True)
+    predictions = fitted.forecast(forecast_months).clip(lower=0)
+    return [{"month":d.strftime("%Y-%m"),"predicted_deals":int(round(float(v)))} for d,v in predictions.items()]

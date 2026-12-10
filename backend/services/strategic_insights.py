@@ -1,125 +1,42 @@
-
+"""Evidence-grounded strategic recommendations with optional LLM synthesis."""
+import json
+import llm
 from services.sales_analytics import get_sales_analytics
 
 
-def generate_strategic_insights():
-    """Generate business insights from sales analytics."""
-
-    analytics = get_sales_analytics()
-
-    categories = analytics["category_performance"]
-    regions = analytics["region_performance"]
-    subcategories = analytics["subcategory_performance"]
-    products = analytics["top_10_products"]
-
+def _rule_insights(a):
     insights = []
+    cats, regions = a["category_performance"], a["region_performance"]
+    subs, products = a["subcategory_performance"], a["top_10_products"]
+    if cats:
+        best = max(cats, key=lambda x: x["total_sales"])
+        insights.append({"type":"strength","title":"Top sales category","message":f"{best['product_category']} leads category revenue at {best['total_sales']:.2f}.","recommendation":"Protect availability and review whether the category's profit margin supports further growth."})
+    if regions:
+        best = max(regions, key=lambda x: x["total_sales"])
+        weak = min(regions, key=lambda x: x["total_sales"])
+        insights.append({"type":"opportunity","title":"Regional performance gap","message":f"{best['region']} leads revenue while {weak['region']} is lowest among reported regions.","recommendation":f"Compare conversion, product mix and discounting in {weak['region']} with {best['region']} before reallocating sales effort."})
+    for item in subs:
+        if item["total_profit"] < 0:
+            insights.append({"type":"warning","title":"Loss-making subcategory","message":f"{item['product_sub_category']} has cumulative profit of {item['total_profit']:.2f}.","recommendation":"Review discount levels, unit costs, shipping and return rates before scaling this subcategory."})
+    for item in products:
+        if item["total_profit"] < 0:
+            insights.append({"type":"warning","title":"Loss-making top product","message":f"{item['product_name']} has revenue {item['total_sales']:.2f} but profit {item['total_profit']:.2f}.","recommendation":"Investigate pricing, discounting and fulfilment costs for this product."})
+    margin = (a["total_profit"] / a["total_sales"] * 100) if a["total_sales"] else 0
+    insights.append({"type":"performance","title":"Overall profit margin","message":f"Overall profit margin is {margin:.2f}%.","recommendation":"Track margin alongside revenue so growth is not pursued at the expense of profitability."})
+    return insights
 
-    # 1. Best-performing category
-    best_category = max(
-        categories,
-        key=lambda x: x["total_sales"]
-    )
 
-    insights.append({
-        "type": "strength",
-        "title": "Top Sales Category",
-        "message": (
-            f"{best_category['product_category']} is the "
-            f"highest-selling category with sales of "
-            f"{best_category['total_sales']:.2f}."
-        ),
-        "recommendation": (
-            "Maintain product availability and focus on "
-            "customer retention in this category."
-        )
-    })
-
-    # 2. Best-performing region
-    best_region = max(
-        regions,
-        key=lambda x: x["total_sales"]
-    )
-
-    insights.append({
-        "type": "opportunity",
-        "title": "Strongest Sales Region",
-        "message": (
-            f"{best_region['region']} is the leading region "
-            f"with sales of {best_region['total_sales']:.2f}."
-        ),
-        "recommendation": (
-            "Study successful sales strategies in this region "
-            "and apply them to weaker regions."
-        )
-    })
-
-    # 3. Loss-making subcategories
-    loss_categories = [
-        item for item in subcategories
-        if item["total_profit"] < 0
-    ]
-
-    for item in loss_categories:
-        insights.append({
-            "type": "warning",
-            "title": "Loss-Making Product Subcategory",
-            "message": (
-                f"{item['product_sub-category']} generated a "
-                f"loss of {abs(item['total_profit']):.2f}."
-            ),
-            "recommendation": (
-                "Review product costs, discounts, pricing "
-                "and shipping expenses."
-            )
-        })
-
-    # 4. High-sales but loss-making products
-    loss_products = [
-        item for item in products
-        if item["total_profit"] < 0
-    ]
-
-    for item in loss_products:
-        insights.append({
-            "type": "warning",
-            "title": "High-Sales Loss-Making Product",
-            "message": (
-                f"{item['product_name']} has sales of "
-                f"{item['total_sales']:.2f} but profit of "
-                f"{item['total_profit']:.2f}."
-            ),
-            "recommendation": (
-                "Review pricing and operating costs before "
-                "increasing sales of this product."
-            )
-        })
-
-    # 5. Overall business performance
-    total_sales = analytics["total_sales"]
-    total_profit = analytics["total_profit"]
-
-    profit_margin = (
-        (total_profit / total_sales) * 100
-        if total_sales else 0
-    )
-
-    insights.append({
-        "type": "performance",
-        "title": "Overall Profit Margin",
-        "message": (
-            f"The overall profit margin is "
-            f"{profit_margin:.2f}%."
-        ),
-        "recommendation": (
-            "Monitor profit margins regularly and prioritize "
-            "profitable products."
-        )
-    })
-
-    return {
-        "total_sales": total_sales,
-        "total_profit": total_profit,
-        "profit_margin_percentage": round(profit_margin, 2),
-        "total_insights": len(insights),
-        "strategic_insights": insights
-    }
+def generate_strategic_insights():
+    a = get_sales_analytics()
+    baseline = _rule_insights(a)
+    payload = {"total_sales":a["total_sales"],"total_profit":a["total_profit"],"total_deals":a["total_deals"],"monthly_performance":a["monthly_performance"][-12:],"category_performance":a["category_performance"],"region_performance":a["region_performance"],"loss_making_subcategories":[x for x in a["subcategory_performance"] if x["total_profit"] < 0]}
+    prompt = "You are a cautious sales strategy analyst. Based only on this aggregated sales data, return JSON {\"strategic_insights\":[{\"type\":\"strength|opportunity|warning|performance\",\"title\":\"...\",\"message\":\"...\",\"recommendation\":\"...\"}]}. Give 3-6 concise, actionable insights. Do not invent causes, customers, targets, or facts; phrase hypotheses as checks to investigate. Data: " + json.dumps(payload)
+    data, provider = llm.generate_json(prompt, temperature=0.2)
+    if isinstance(data, dict) and isinstance(data.get("strategic_insights"), list):
+        cleaned = []
+        for x in data["strategic_insights"][:8]:
+            if isinstance(x, dict) and all(isinstance(x.get(k), str) and x[k].strip() for k in ("title","message","recommendation")):
+                cleaned.append({"type":x.get("type","performance") if x.get("type") in {"strength","opportunity","warning","performance"} else "performance","title":x["title"][:120],"message":x["message"][:500],"recommendation":x["recommendation"][:500]})
+        if cleaned:
+            return {"total_sales":a["total_sales"],"total_profit":a["total_profit"],"profit_margin_percentage":round(a["total_profit"] / a["total_sales"] * 100,2) if a["total_sales"] else 0,"total_insights":len(cleaned),"strategic_insights":cleaned,"generation_mode":"llm","provider":provider,"data_scope":"bundled sample sales data"}
+    return {"total_sales":a["total_sales"],"total_profit":a["total_profit"],"profit_margin_percentage":round(a["total_profit"] / a["total_sales"] * 100,2) if a["total_sales"] else 0,"total_insights":len(baseline),"strategic_insights":baseline,"generation_mode":"rule_based_fallback","provider":provider,"data_scope":"bundled sample sales data"}

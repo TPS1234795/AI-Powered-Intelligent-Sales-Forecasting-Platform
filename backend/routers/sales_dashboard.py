@@ -1,10 +1,11 @@
 
 from fastapi import APIRouter, HTTPException, Query
 
-from services.sales_forecasting import forecast_sales
+from services.sales_forecasting import forecast_sales, forecast_deals
 from services.revenue_analysis import forecast_revenue_profit
 from services.sales_analytics import get_sales_analytics
 from services.strategic_insights import generate_strategic_insights
+from services.forecast_evaluation import evaluate_forecasts
 
 
 router = APIRouter(
@@ -56,6 +57,15 @@ def sales_analytics():
         )
 
 
+@router.get("/forecast-evaluation")
+def forecast_evaluation(holdout_months: int = Query(default=12, ge=3, le=18)):
+    """Evaluate revenue and profit forecasts on a chronological holdout."""
+    try:
+        return evaluate_forecasts(holdout_months)
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error))
+
+
 @router.get("/insights")
 def strategic_insights():
     """Get strategic business insights."""
@@ -70,15 +80,18 @@ def strategic_insights():
 
 
 @router.get("/overview")
-def dashboard_overview():
-    """Get all Milestone 4 dashboard information."""
+def dashboard_overview(
+    months: int = Query(default=6, ge=1, le=12)
+):
+    """Get all Milestone 4 dashboard information for the selected horizon."""
 
     try:
         return {
-            "sales_forecast": forecast_sales(6),
-            "revenue_forecast": forecast_revenue_profit(6),
+            "sales_forecast": {**forecast_sales(months), "forecast_deals": forecast_deals(months)},
+            "revenue_forecast": forecast_revenue_profit(months),
             "sales_analytics": get_sales_analytics(),
-            "strategic_insights": generate_strategic_insights()
+            "strategic_insights": generate_strategic_insights(),
+            "forecast_evaluation": evaluate_forecasts(12)
         }
     except Exception as error:
         raise HTTPException(

@@ -24,7 +24,7 @@ class CRMLeadPayload(BaseModel):
     email: Optional[str] = None
     phone: Optional[str] = None
     website: Optional[str] = None
-    lead_status: Optional[str] = None
+    lead_status: Optional[str] = "New"
     notes: Optional[str] = None
 
 

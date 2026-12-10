@@ -1,165 +1,118 @@
 
-"""
-HubSpot CRM integration service.
-
-Handles HubSpot connection, contact retrieval,
-and conversion of HubSpot contacts into SalesGenie format.
-"""
-
 import os
-import httpx
+import requests
+
 from dotenv import load_dotenv
+from services.crm_service import sync_contacts
 
 load_dotenv()
 
-BASE_URL = "https://api.hubapi.com"
+HUBSPOT_BASE_URL = "https://api.hubapi.com"
 
 
-def get_access_token() -> str:
-    """Read the HubSpot private app access token."""
+class HubSpotService:
 
-    token = (
-        os.getenv("HUBSPOT_ACCESS_TOKEN")
-        or os.getenv("HUBSPOT_PRIVATE_APP_TOKEN")
-    )
+    def __init__(self):
+        self.access_token = os.getenv("HUBSPOT_ACCESS_TOKEN")
 
-    if not token:
-        raise RuntimeError(
-            "HubSpot access token is not configured. "
-            "Add HUBSPOT_ACCESS_TOKEN to your .env file."
-        )
-
-    return token.strip()
-
-
-def get_headers() -> dict:
-    """Build authentication headers."""
-
-    return {
-        "Authorization": f"Bearer {get_access_token()}",
-        "Content-Type": "application/json"
-    }
-
-
-def check_connection() -> dict:
-    """Check whether SalesGenie can connect to HubSpot."""
-
-    try:
-        response = httpx.get(
-            f"{BASE_URL}/crm/v3/objects/contacts",
-            headers=get_headers(),
-            params={"limit": 1},
-            timeout=20
-        )
-
-        response.raise_for_status()
-
-        return {
-            "connected": True,
-            "provider": "hubspot",
-            "message": "HubSpot connection successful"
-        }
-
-    except httpx.HTTPStatusError as exc:
-        return {
-            "connected": False,
-            "provider": "hubspot",
-            "message": (
-                f"HubSpot API error: "
-                f"{exc.response.status_code}"
+    def get_headers(self):
+        if not self.access_token:
+            raise ValueError(
+                "HUBSPOT_ACCESS_TOKEN is missing from .env"
             )
-        }
 
-    except Exception as exc:
         return {
-            "connected": False,
-            "provider": "hubspot",
-            "message": str(exc)
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json"
         }
 
+    def get_status(self):
+        """Check whether HubSpot is connected."""
 
-def get_contacts(limit: int = 100) -> list:
-    """
-    Fetch contacts from HubSpot.
-
-    Supports pagination and returns normalized contact records.
-    """
-
-    contacts = []
-    after = None
-
-    properties = [
-        "firstname",
-        "lastname",
-        "email",
-        "phone",
-        "company",
-        "jobtitle",
-        "website",
-        "city",
-        "industry"
-    ]
-
-    while len(contacts) < limit:
-
-        params = {
-            "limit": min(100, limit - len(contacts)),
-            "properties": ",".join(properties)
-        }
-
-        if after:
-            params["after"] = after
-
-        response = httpx.get(
-            f"{BASE_URL}/crm/v3/objects/contacts",
-            headers=get_headers(),
-            params=params,
+        response = requests.get(
+            f"{HUBSPOT_BASE_URL}/crm/v3/objects/contacts",
+            headers=self.get_headers(),
+            params={"limit": 1},
             timeout=30
         )
 
-        response.raise_for_status()
+        if not response.ok:
+            raise RuntimeError(
+                f"HubSpot connection failed: {response.text}"
+            )
 
-        result = response.json()
+        return {
+            "configured": True,
+            "connected": True,
+            "message": "HubSpot connected successfully"
+        }
 
-        for item in result.get("results", []):
+    def get_contacts(self, limit=100):
+        """Fetch contacts from HubSpot."""
 
-            props = item.get("properties", {})
+        response = requests.get(
+            f"{HUBSPOT_BASE_URL}/crm/v3/objects/contacts",
+            headers=self.get_headers(),
+            params={
+                "limit": min(max(limit, 1), 100),
+                "properties": (
+                    "firstname,lastname,email,phone,"
+                    "company,jobtitle,website"
+                )
+            },
+            timeout=30
+        )
 
-            first_name = props.get("firstname") or ""
-            last_name = props.get("lastname") or ""
+        if not response.ok:
+            raise RuntimeError(
+                f"Unable to fetch HubSpot contacts: {response.text}"
+            )
 
-            contacts.append({
-                "external_id": item.get("id"),
-                "contact_name": (
-                    f"{first_name} {last_name}".strip()
-                    or "Unknown"
-                ),
-                "email": props.get("email"),
-                "phone": props.get("phone"),
-                "company_name": props.get("company"),
-                "contact_title": props.get("jobtitle"),
-                "website": props.get("website"),
-                "location": props.get("city"),
-                "industry": props.get("industry")
-            })
+        return response.json().get("results", [])
 
-        paging = result.get("paging", {}).get("next")
+    def normalize_contact(self, contact):
+        """Convert HubSpot contact into our CRM schema."""
 
-        if not paging:
-            break
+        properties = contact.get("properties", {})
 
-        after = paging.get("after")
+        first_name = properties.get("firstname") or ""
+        last_name = properties.get("lastname") or ""
 
-    return contacts
+        company_name = properties.get("company") or "Unknown Company"
+
+        return {
+            "external_id": str(contact["id"]),
+            "company_name": company_name,
+            "contact_name": f"{first_name} {last_name}".strip() or None,
+            "contact_title": properties.get("jobtitle"),
+            "email": properties.get("email"),
+            "phone": properties.get("phone"),
+            "website": properties.get("website"),
+            "lead_status": "New",
+            "notes": "Imported from HubSpot"
+        }
+
+    def pull_contacts(self, db, limit=100):
+        """Fetch HubSpot contacts and save them in PostgreSQL."""
+
+        contacts = self.get_contacts(limit)
+
+        normalized_records = [
+            self.normalize_contact(contact)
+            for contact in contacts
+        ]
+
+        result = sync_contacts(
+            db,
+            "hubspot",
+            normalized_records
+        )
+
+        return {
+            "crm_platform": "hubspot",
+            "contacts_fetched": len(contacts),
+            "sync_result": result
+        }
 
 
-def pull_contacts(limit: int = 100) -> dict:
-    """Pull HubSpot contacts into a response-ready result."""
-
-    records = get_contacts(limit=limit)
-
-    return {
-        "provider": "hubspot",
-        "records_received": len(records),
-        "records": records
-    }
+hubspot_service = HubSpotService()

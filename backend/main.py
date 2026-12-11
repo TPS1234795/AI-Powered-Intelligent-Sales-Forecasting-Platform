@@ -3,7 +3,8 @@ import csv
 import io
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from routers import hubspot
+from routers import hubspot, followup
+
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -163,8 +164,7 @@ app.include_router(crm.router)
 app.include_router(conversations.router)
 app.include_router(sales_dashboard.router)
 app.include_router(hubspot.router)
-
-
+app.include_router(followup.router)
 # =========================================================
 # COMMON HELPER FUNCTIONS
 # =========================================================

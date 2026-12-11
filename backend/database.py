@@ -1,18 +1,19 @@
 
 import os
 from dotenv import load_dotenv
+from pathlib import Path
 
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 # Load environment variables
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 # Select database from environment
 # Defaults to SQLite if DATABASE_URL is not configured
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "sqlite:///./salesgenie.db"
+    "sqlite:///./backend/salesgenie.db"
 )
 
 # Configure database connection
@@ -39,6 +40,7 @@ engine = create_engine(
 SessionLocal = sessionmaker(
     bind=engine,
     autocommit=False,
+    expire_on_commit=False,
     autoflush=False
 )
 
@@ -47,53 +49,21 @@ SessionLocal = sessionmaker(
 Base = declarative_base()
 
 
-# FastAPI database dependency
+# Web routes share the scoped database session created by authentication.
 def get_db():
-    db = SessionLocal()
-
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
 
 
-# Create tables and add missing columns
 def ensure_schema():
-    import models
-
-    # Create missing tables
-    Base.metadata.create_all(bind=engine)
-
-    inspector = inspect(engine)
-
-    # Add missing columns to existing tables
-    with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
-
-            existing_columns = {
-                column["name"]
-                for column in inspector.get_columns(table.name)
-            }
-
-            for column in table.columns:
-
-                if column.name not in existing_columns:
-
-                    column_type = column.type.compile(
-                        dialect=engine.dialect
-                    )
-
-                    conn.execute(
-                        text(
-                            f'ALTER TABLE "{table.name}" '
-                            f'ADD COLUMN "{column.name}" {column_type}'
-                        )
-                    )
+    from backend.migrations import upgrade
+    upgrade(engine)
 
 
-# Verify database connection
-def test_connection():
-    with engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
+if engine.dialect.name == "sqlite":
+    from sqlalchemy import event
 
-    return True
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=10000")

@@ -19,8 +19,8 @@ sys.path.insert(
     str(BACKEND_DIR)
 )
 
-from database import SessionLocal, ensure_schema
-import scoring
+from backend.database import SessionLocal, ensure_schema
+from backend.routers import scoring
 
 
 def train_model():

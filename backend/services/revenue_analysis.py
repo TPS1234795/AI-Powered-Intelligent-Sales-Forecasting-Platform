@@ -56,29 +56,15 @@ def load_revenue_data():
 def forecast_series(series, forecast_months):
     """Forecast one monthly financial metric."""
 
-    if len(series) < 24:
-        raise ValueError(
-            "At least 24 months of data are required."
-        )
-
     model = ExponentialSmoothing(
         series,
         trend="add",
         seasonal="add",
         seasonal_periods=12,
-        initialization_method="heuristic"
+        initialization_method="estimated"
     )
 
-    fitted_model = model.fit(
-        optimized=True,
-        method="L-BFGS-B",
-        use_brute=False
-    )
-
-    if not fitted_model.mle_retvals.get("success", False):
-        raise RuntimeError(
-            "Revenue/profit forecasting model failed to converge."
-        )
+    fitted_model = model.fit(optimized=True)
 
     predictions = fitted_model.forecast(forecast_months)
 

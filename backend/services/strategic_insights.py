@@ -1,7 +1,7 @@
 """Evidence-grounded strategic recommendations with optional LLM synthesis."""
 import json
-import llm
-from services.sales_analytics import get_sales_analytics
+from backend import llm
+from backend.services.sales_analytics import get_sales_analytics
 
 
 def _rule_insights(a):

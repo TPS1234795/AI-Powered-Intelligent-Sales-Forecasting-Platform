@@ -13,7 +13,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
-from database import Base
+from backend.database import Base
+from backend.accounts import Owned
+from sqlalchemy import UniqueConstraint, Date, Index
 
 
 # --------------------------------------------------
@@ -57,10 +59,15 @@ EVENT_TYPES = [
 # LEAD MODEL
 # --------------------------------------------------
 
-class Lead(Base):
+class Lead(Owned, Base):
     __tablename__ = "leads"
 
     lead_id = Column(Integer, primary_key=True, index=True)
+
+    source = Column(String(100), default="Direct")
+    outcome_date = Column(Date)
+    entry_features = Column(JSON)
+    first_won_on = Column(Date)
 
     company_name = Column(String(200), nullable=False, index=True)
 
@@ -144,7 +151,7 @@ class Lead(Base):
 # COMPANY INSIGHT MODEL
 # --------------------------------------------------
 
-class CompanyInsight(Base):
+class CompanyInsight(Owned, Base):
     __tablename__ = "company_insights"
 
     insight_id = Column(Integer, primary_key=True)
@@ -183,7 +190,7 @@ class CompanyInsight(Base):
 # LEAD SCORING MODEL
 # --------------------------------------------------
 
-class LeadScore(Base):
+class LeadScore(Owned, Base):
     __tablename__ = "lead_scores"
 
     score_id = Column(Integer, primary_key=True)
@@ -230,7 +237,7 @@ class LeadScore(Base):
 # OUTREACH CAMPAIGN MODEL
 # --------------------------------------------------
 
-class OutreachCampaign(Base):
+class OutreachCampaign(Owned, Base):
     __tablename__ = "outreach_campaigns"
 
     campaign_id = Column(Integer, primary_key=True)
@@ -293,7 +300,7 @@ class OutreachCampaign(Base):
 # ENGAGEMENT EVENT MODEL
 # --------------------------------------------------
 
-class EngagementEvent(Base):
+class EngagementEvent(Owned, Base):
     __tablename__ = "engagement_events"
 
     event_id = Column(Integer, primary_key=True)
@@ -338,7 +345,7 @@ class EngagementEvent(Base):
 # CRM SYNC LOG MODEL
 # --------------------------------------------------
 
-class CRMSyncLog(Base):
+class CRMSyncLog(Owned, Base):
     __tablename__ = "crm_sync_logs"
 
     sync_id = Column(
@@ -389,8 +396,10 @@ class CRMSyncLog(Base):
 # CRM CONTACT MAPPING MODEL
 # --------------------------------------------------
 
-class CRMContactMapping(Base):
+class CRMContactMapping(Owned, Base):
     __tablename__ = "crm_contact_mappings"
+
+    __table_args__ = (UniqueConstraint("owner_id", "crm_platform", "external_id"),)
 
     mapping_id = Column(
         Integer,
@@ -441,7 +450,7 @@ class CRMContactMapping(Base):
 # SALES CONVERSATION MODEL
 # --------------------------------------------------
 
-class SalesConversation(Base):
+class SalesConversation(Owned, Base):
     __tablename__ = "sales_conversations"
 
     conversation_id = Column(

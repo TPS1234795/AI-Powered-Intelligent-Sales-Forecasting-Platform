@@ -8,9 +8,9 @@ from unittest.mock import patch
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
-import services.conversation_service as conversation_service
-import services.transcription_service as transcription_service
-import services.followup_service as followup_service
+import backend.services.conversation_service as conversation_service
+import backend.services.transcription_service as transcription_service
+import backend.services.followup_service as followup_service
 
 
 def test_conversation_analysis_maps_structured_fields():

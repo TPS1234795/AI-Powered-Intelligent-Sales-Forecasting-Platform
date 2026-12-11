@@ -1,3 +1,5 @@
+> Historical team handoff. See [the final delivery README](README.md) for the current app, API and setup.
+
 # Milestone 4 AI status and honest demo notes
 
 ## Included in this handoff

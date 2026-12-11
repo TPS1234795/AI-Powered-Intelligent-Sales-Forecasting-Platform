@@ -1,3 +1,5 @@
+> Historical team handoff. See [the final delivery README](README.md) for the current app, API and setup.
+
 # Front-end teammate handoff
 
 ## Start here

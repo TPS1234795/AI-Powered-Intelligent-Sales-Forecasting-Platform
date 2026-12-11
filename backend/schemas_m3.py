@@ -33,7 +33,7 @@ class CRMLeadPayload(BaseModel):
 class CRMSyncRequest(BaseModel):
 
     records: List[CRMLeadPayload] = Field(
-        default_factory=list
+        default_factory=list, max_length=2000
     )
 
 
@@ -48,7 +48,7 @@ class ConversationCreate(BaseModel):
     meeting_type: str = "meeting"
 
     transcript: str = Field(
-        min_length=20
+        min_length=20, max_length=18000
     )
 
     source: str = "manual"

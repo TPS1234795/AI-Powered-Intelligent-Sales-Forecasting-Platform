@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 
 const iconPaths = {
+  phone: <><rect x="6" y="2" width="12" height="20" rx="2.6"/><path d="M11 18h2"/></>,
+  wave: <path d="M2 11v2m4-6v10m4-15v20m4-17v14m4-11v8m4-5v2"/>,
+  plug: <><path d="m9 7 8 8m-6-6 4-4m-1 7 4-4M8 8l-3 3a5 5 0 0 0 7 7l3-3M6 18l-3 3"/></>,
+  file: <><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></>,
+  stack: <><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></>,
+  sync: <><path d="M3 11a9 9 0 0 1 15-6l3 3M21 3v5h-5M21 13A9 9 0 0 1 6 19l-3-3m0 5v-5h5"/></>,
+  list: <><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="18" r=".6"/></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
   users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,

@@ -3,8 +3,8 @@ import math
 import numpy as np
 import pandas as pd
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
-from services.sales_forecasting import load_monthly_sales
-from services.revenue_analysis import load_revenue_data
+from backend.services.sales_forecasting import load_monthly_sales
+from backend.services.revenue_analysis import load_revenue_data
 
 
 def _metrics(actual, predicted):

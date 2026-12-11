@@ -1,7 +1,7 @@
 
-import intelligence
-import outreach
-import scoring
+from backend import intelligence
+from backend.routers import outreach
+from backend.routers import scoring
 
 
 # Test seniority detection
@@ -105,26 +105,13 @@ def test_generate_edit_send_flow(client, lead_id):
 
     assert edit.json()["email_subject"] == "Hello Dana"
 
-    sent = client.post(
-        f"/api/outreach/{campaign['campaign_id']}/send"
-    ).json()
-
-    assert sent["campaign_status"] == "Sent"
-    assert sent["delivery"] == "manual"
-    assert sent["sent_at"]
-
-    assert client.post(
-        f"/api/outreach/{campaign['campaign_id']}/send"
-    ).status_code == 409
-
-    assert client.put(
-        f"/api/outreach/{campaign['campaign_id']}",
-        json={"email_content": "x"}
-    ).status_code == 409
-
-    assert client.get(
-        f"/api/leads/{lead_id}"
-    ).json()["lead_status"] == "Contacted"
+    path = f"/api/outreach/{campaign['campaign_id']}"
+    assert client.post(path+"/send").status_code == 409
+    unsent = client.get(path).json()
+    assert unsent["campaign_status"] == "Draft" and unsent["sent_at"] is None
+    assert client.post(f"/api/leads/{lead_id}/events",json={"event_type":"sent","campaign_id":campaign["campaign_id"]}).status_code == 201
+    assert client.get(path).json()["delivery"] == "manual-confirmed"
+    assert client.put(path,json={"email_content":"x"}).status_code == 409
 
 
 # Test engagement tracking and score updates
@@ -140,7 +127,7 @@ def test_engagement_raises_score_and_updates_recommendation(client, lead_id):
         json={"event_type": "opened", "campaign_id": campaign_id}
     ).status_code == 409
 
-    client.post(f"/api/outreach/{campaign_id}/send")
+    client.post(f"/api/leads/{lead_id}/events",json={"event_type":"sent","campaign_id":campaign_id})
 
     before = client.get(
         f"/api/leads/{lead_id}/qualification"
@@ -193,7 +180,7 @@ def test_bounce_recommendation_and_cross_lead_guard(client, lead_id):
         f"/api/leads/{lead_id}/outreach/generate"
     ).json()["campaign_id"]
 
-    client.post(f"/api/outreach/{campaign_id}/send")
+    client.post(f"/api/leads/{lead_id}/events",json={"event_type":"sent","campaign_id":campaign_id})
 
     client.post(
         f"/api/leads/{lead_id}/events",
@@ -271,7 +258,7 @@ def test_analytics_endpoint(client):
 def test_m1_database_upgrades_in_place(tmp_path):
     import sqlite3
     from sqlalchemy import create_engine, inspect
-    import database
+    from backend import database
 
     path = tmp_path / "old.db"
 

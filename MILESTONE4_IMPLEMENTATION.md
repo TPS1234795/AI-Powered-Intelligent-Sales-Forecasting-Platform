@@ -1,3 +1,5 @@
+> Historical team handoff. See [the final delivery README](README.md) for the current app, API and setup.
+
 # SalesGenie AI – Milestone 4 AI / Front-end Handoff
 
 ## What is implemented

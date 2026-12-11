@@ -9,40 +9,72 @@ import {
   EmptyState,
   ErrorState,
   Skeleton,
-  useTheme,
+
 } from "./components/ui";
 
-import { Dashboard } from "./components/Dashboard";
+
 import LeadsPage from "./components/LeadsPage";
 import LeadWorkspace from "./components/LeadWorkspace";
 import LeadForm from "./components/LeadForm";
 import OutreachStudio from "./components/OutreachStudio";
 import OpportunityRadar from "./components/OpportunityRadar";
 import AnalyticsPage from "./components/AnalyticsPage";
-import SalesForecastPage from "./components/SalesForecastPage";
 import SettingsPage from "./components/SettingsPage";
+import Meetings from "./milestone/Meetings";
+import Integrations from "./milestone/Integrations";
+import SalesDesk from "./components/SalesDesk";
+import { AccountSettings } from "./components/Account";
+import { signOut } from "./session";
+import PhoneView from "./milestone/PhoneView";
 
 // =====================================================
 // NAVIGATION
 // =====================================================
 
 const NAV = [
-  { id: "command", label: "Command Center", icon: "grid" },
-  { id: "leads", label: "Leads", icon: "users" },
-  { id: "outreach", label: "Outreach Studio", icon: "mail" },
-  { id: "radar", label: "Opportunity Radar", icon: "radar" },
-  { id: "analytics", label: "Analytics", icon: "chart" },
-  { id: "sales-intelligence", label: "Sales Forecasting", icon: "chart" },
-  { id: "settings", label: "Settings", icon: "settings" },
+  { id:"command",label:"Command Center",icon:"grid" },
+  { id:"forecast",label:"Sales forecasting",icon:"chart" },
+  { id:"records",label:"Sales records",icon:"file" },
+  { id:"performance",label:"Team performance",icon:"list" },
+  { id:"leads",label:"Leads",icon:"users" },
+  { id:"outreach",label:"Outreach Studio",icon:"mail" },
+  { id:"meetings",label:"Conversations",icon:"wave" },
+  { id:"radar",label:"Opportunity Radar",icon:"radar" },
+  { id:"analytics",label:"Engagement",icon:"chart" },
+  { id:"crm",label:"CRM integrations",icon:"plug" },
+  { id:"settings",label:"Settings",icon:"settings" },
 ];
+
+function route() {
+  const path = location.pathname.replace(/^\/+|\/+$/g,"") || location.hash.slice(1) || "command";
+  return /^leads\/\d+$/.test(path) ? "workspace" : path;
+}
 
 // =====================================================
 // MAIN APPLICATION
 // =====================================================
 
-export default function App() {
-  const [page, setPage] = useState("command");
-  const [theme, setTheme] = useTheme();
+export default function App({user,theme,setTheme}) {
+  const [page, updatePage] = useState(route);
+  const initials=user.name.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase();
+  function setPage(next, id) {
+    const path=next==="workspace"?"leads/"+(id||selectedId):next;
+    if(location.pathname!=="/"+path) history.pushState(null,"","/"+path+location.search);
+    updatePage(next);setMore(false);setMenu("");window.scrollTo(0,0);
+  }
+  const [more, setMore] = useState(false);
+  const [phonePreview, setPhonePreview] = useState(false);
+  const [crmRequest, setCrmRequest] = useState(null);
+  const [meetingLead, setMeetingLead] = useState(null);
+  useEffect(() => {
+    const routeChanged = () => {
+      updatePage(route());
+      if(route()==="workspace")setSelectedId(Number(location.pathname.split("/").pop()));
+      setMore(false); setMenu(""); window.scrollTo(0,0);
+    };
+    window.addEventListener("popstate",routeChanged);
+    return () => window.removeEventListener("popstate",routeChanged);
+  }, []);
   const [collapsed, setCollapsed] = useState(false);
 
   // Application data
@@ -53,7 +85,7 @@ export default function App() {
   const [stages, setStages] = useState([]);
 
   // Selected lead
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(()=>route()==="workspace"?Number(location.pathname.split("/").pop()):null);
   const [intel, setIntel] = useState(null);
 
   // Search and filters
@@ -88,9 +120,9 @@ export default function App() {
     try {
       const [list, s, a, m, ss] = await Promise.all([
         api.listLeads(),
-        api.stats(),
-        api.outreachAnalytics(),
-        api.getModelInfo(),
+        api.stats().catch(()=>null),
+        api.outreachAnalytics().catch(()=>null),
+        api.getModelInfo().catch(() => null),
         api.stages(),
       ]);
 
@@ -101,7 +133,7 @@ export default function App() {
       setStages(ss);
 
       setNotifications(
-        a.sent
+        a?.sent
           ? [
               {
                 id: "sent",
@@ -115,7 +147,6 @@ export default function App() {
       );
     } catch (e) {
       setLoadError(e.message);
-      notify(e.message, "error");
     } finally {
       setLoading(false);
     }
@@ -131,14 +162,16 @@ export default function App() {
   // =====================================================
 
   useEffect(() => {
+    let live=true;
     if (selectedId) {
       api
         .getIntelligence(selectedId)
-        .then(setIntel)
-        .catch(() => setIntel(null));
+        .then(value=>live&&setIntel(value))
+        .catch(() => live&&setIntel(null));
     } else {
       setIntel(null);
     }
+    return ()=>{live=false;};
   }, [selectedId]);
 
   const selected =
@@ -150,7 +183,7 @@ export default function App() {
 
   const openLead = (lead) => {
     setSelectedId(lead.lead_id);
-    setPage("workspace");
+    setPage("workspace",lead.lead_id);
   };
 
   function submitSearch(e) {
@@ -185,7 +218,7 @@ export default function App() {
         form === "edit" ? "Lead updated" : "Lead created"
       );
     } catch (e) {
-      notify(e.message, "error");
+      throw e;
     }
   }
 
@@ -285,8 +318,7 @@ export default function App() {
     page === "workspace" ? "leads" : page;
 
   const pageName =
-    NAV.find((n) => n.id === activePage)?.label ||
-    "Lead Workspace";
+    NAV.find((n) => n.id === activePage)?.label || (page === "welcome" ? "Workspace access" : "Lead workspace");
 
   // =====================================================
   // APPLICATION UI
@@ -330,7 +362,7 @@ export default function App() {
 
           <span>
             <b>Sales workspace</b>
-            <small>Growth team</small>
+            <small>{user.demo?"Demo workspace":"Private workspace"}</small>
           </span>
 
           <span className="workspace-caret">⌄</span>
@@ -346,10 +378,12 @@ export default function App() {
                 activePage === item.id ? "active" : ""
               }`}
               onClick={() => {
+                setMeetingLead(null);
                 setPage(item.id);
                 setMenu("");
               }}
-              title={collapsed ? item.label : undefined}
+              title={item.label} aria-label={item.label}
+              aria-current={activePage === item.id ? "page" : undefined}
             >
               <Icon name={item.icon} />
 
@@ -387,11 +421,11 @@ export default function App() {
             setMenu(menu === "user" ? "" : "user")
           }
         >
-          <span className="avatar">AM</span>
+          <span className="avatar">{initials}</span>
 
           <span>
-            <b>Alex Morgan</b>
-            <small>Sales team</small>
+            <b>{user.name}</b>
+            <small>{user.role}</small>
           </span>
 
           <Icon name="more" size={18} />
@@ -437,6 +471,8 @@ export default function App() {
               theme={theme}
               onChange={setTheme}
             />
+            {!new URLSearchParams(window.location.search).has("phone-preview") && <button className="phone-view-launch" aria-label="Phone view" onClick={()=>setPhonePreview(true)}>
+              <Icon name="phone" size={16}/><span>Phone view</span></button>}
 
             <button
               className={`top-icon ${
@@ -465,7 +501,7 @@ export default function App() {
               }
               aria-label="Open user menu"
             >
-              AM
+              {initials}
             </button>
           </div>
 
@@ -514,11 +550,12 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <b>Alex Morgan</b>
+                  <b>{user.name}</b>
 
                   <small className="popover-email">
                     Sales workspace
                   </small>
+                  <button className="popover-action" onClick={()=>signOut().catch(e=>notify(e.message,"error"))}>Sign out</button>
 
                   <button
                     className="popover-action"
@@ -539,7 +576,13 @@ export default function App() {
         {/* PAGE CONTENT */}
         <div className="page-content">
 
-          {loading && leads.length === 0 ? (
+          {page === "meetings" ? (
+            <Meetings leads={leads} initialLead={meetingLead} onOpenLead={openLead}
+              onDraft={lead=>{setSelectedId(lead.lead_id);setPendingSignal(null);setPage("outreach");notify("Meeting follow-up opened in Outreach Studio");}}
+              onCRM={()=>setPage("crm")}/>
+          ) : page === "crm" ? (
+            <Integrations onRefresh={refresh} stages={stages} requested={crmRequest} clearRequest={()=>setCrmRequest(null)}/>
+          ) : ["command","forecast","records","performance"].includes(page) ? <SalesDesk page={page} user={user} leads={leads} onNavigate={setPage} onLead={openLead}/> : loading && leads.length === 0 ? (
             <Skeleton rows={8} />
           ) : loadError && leads.length === 0 ? (
             <ErrorState
@@ -548,23 +591,6 @@ export default function App() {
             />
           ) : (
             <>
-              {/* COMMAND CENTER */}
-              {page === "command" && (
-                <Dashboard
-                  stats={stats}
-                  leads={leads}
-                  analytics={analytics}
-                  model={model}
-                  onNavigate={setPage}
-                  onOpenLead={openLead}
-                  onUseSignal={(signal) => {
-                    setSelectedId(signal.leadId);
-                    setPendingSignal(signal);
-                    setPage("outreach");
-                  }}
-                />
-              )}
-
               {/* LEADS */}
               {page === "leads" && (
                 <LeadsPage
@@ -578,11 +604,14 @@ export default function App() {
                   onAdd={() => setForm("new")}
                   onImport={importCsv}
                   onOpenLead={openLead}
+                  onSync={mapping=>{setCrmRequest({platform:mapping.crm_platform,contact:mapping});setPage("crm");}}
                 />
               )}
 
               {/* LEAD WORKSPACE */}
               {page === "workspace" && (
+                <>
+                {selected && <button className="m3-btn lead-meetings-link" onClick={()=>{setMeetingLead(selectedId);setPage("meetings");}}><Icon name="wave" size={16}/>Meetings for {selected.company_name}</button>}
                 <LeadWorkspace
                   lead={selected}
                   intel={intel}
@@ -611,18 +640,19 @@ export default function App() {
                   notify={notify}
                   refresh={refresh}
                 />
+                </>
               )}
 
               {/* OUTREACH STUDIO */}
               {page === "outreach" && (
-                <OutreachStudio
+                <><label className="sg-lead-picker">Prospect<select value={selectedId||""} onChange={e=>setSelectedId(Number(e.target.value))}><option value="">Choose a prospect</option>{leads.map(l=><option key={l.lead_id} value={l.lead_id}>{l.company_name}</option>)}</select></label><OutreachStudio onFindLead={()=>setPage("leads")}
                   lead={selected}
                   signal={pendingSignal}
                   notify={(m, e) =>
                     notify(m, e ? "error" : "success")
                   }
                   refresh={refresh}
-                />
+                /></>
               )}
 
               {/* OPPORTUNITY RADAR */}
@@ -648,18 +678,15 @@ export default function App() {
                 />
               )}
 
-              {/* MILESTONE 4: SALES FORECASTING & STRATEGIC INTELLIGENCE */}
-              {page === "sales-intelligence" && <SalesForecastPage leads={leads} />}
-
               {/* SETTINGS */}
               {page === "settings" && (
-                <SettingsPage
+                <><AccountSettings user={user}/><SettingsPage canTrain={user.role!=="salesperson"}
                   theme={theme}
                   onThemeChange={setTheme}
                   model={model}
                   onTrain={trainModel}
                   training={training}
-                />
+                /></>
               )}
 
               {/* UNKNOWN PAGE */}
@@ -670,11 +697,10 @@ export default function App() {
                 "outreach",
                 "radar",
                 "analytics",
-                "sales-intelligence",
                 "settings",
               ].includes(page) && (
                 <EmptyState
-                  title={`${pageName} is unavailable`}
+                  title="Page not found"
                   detail="Choose a page from the navigation."
                 />
               )}
@@ -684,15 +710,30 @@ export default function App() {
 
         {/* FOOTER */}
         <footer className="app-footer">
-          <span>SALES INTELLIGENCE, MADE HUMAN.</span>
+          <span>Sales workspace</span>
 
           <span>
-            SalesGenie AI <i>·</i> MILESTONE 2
+            SalesGenie AI <i>·</i> {user.demo?"DEMO WORKSPACE":"SALES INTELLIGENCE"}
           </span>
         </footer>
       </main>
 
+      {more && <nav className="m3-more" aria-label="More workspace pages">{NAV.filter(n=>!["command","leads","outreach","meetings"].includes(n.id)).map(n=>
+        <button key={n.id} onClick={()=>setPage(n.id)}><Icon name={n.icon}/>{n.label}</button>)}</nav>}
+      <nav className="m3-mobile-nav" aria-label="Mobile navigation">
+        {[["command","grid","Dashboard"],["leads","users","Leads"],["outreach","mail","AI / Outreach"],["meetings","wave","Conversations"]].map(([id,icon,label])=>
+          <button key={id} aria-current={activePage===id?"page":undefined} onClick={()=>{setMeetingLead(null);setPage(id);}}>
+            <Icon name={icon}/>{label}</button>)}
+        <button aria-expanded={more} onClick={()=>setMore(!more)}><Icon name="more"/>More</button>
+      </nav>
+
       {/* LEAD FORM */}
+      {phonePreview && <PhoneView onClose={()=>{
+        setPhonePreview(false);
+        const savedTheme = localStorage.getItem("salesgenie-theme");
+        if (["light","dark","system"].includes(savedTheme)) setTheme(savedTheme);
+        refresh();
+      }}/>}
       {form && (
         <LeadForm
           lead={form === "edit" ? selected : null}

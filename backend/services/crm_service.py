@@ -1,6 +1,6 @@
 
 from datetime import datetime
-import models
+from backend import models
 
 SUPPORTED_CRM = {
     "salesforce",
@@ -19,6 +19,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
     created = 0
     updated = 0
 
+    seen=set()
     for item in records:
 
         data = (
@@ -29,10 +30,13 @@ def sync_contacts(db, platform: str, records: list) -> dict:
 
         external_id = str(data.pop("external_id"))
 
+        if external_id in seen:
+            raise ValueError(f"Duplicate CRM identifier: {external_id}")
+        seen.add(external_id)
         status = data.get("lead_status") or "New"
 
         if status not in models.STAGES:
-            status = "New"
+            raise ValueError(f"Unknown lead stage for {external_id}.")
 
         mapping = (
             db.query(models.CRMContactMapping)
@@ -83,6 +87,11 @@ def sync_contacts(db, platform: str, records: list) -> dict:
             if key in data and data[key] is not None:
                 setattr(lead, key, data[key])
 
+        if lead.lead_status != status:
+            lead.outcome_date = datetime.utcnow().date() if status in ("Closed Won","Closed Lost") else None
+        if lead.lead_id is None and status not in ("Closed Won","Closed Lost"):
+            from backend.routers.scoring import extract_features
+            lead.entry_features=extract_features(lead,{})
         lead.lead_status = status
 
         db.flush()
@@ -101,8 +110,6 @@ def sync_contacts(db, platform: str, records: list) -> dict:
             mapping.lead_id = lead.lead_id
             mapping.last_synced_at = datetime.utcnow()
             mapping.sync_status = "synced"
-
-    db.commit()
 
     log = models.CRMSyncLog(
         crm_platform=platform,

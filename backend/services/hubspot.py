@@ -3,7 +3,7 @@ import os
 import requests
 
 from dotenv import load_dotenv
-from services.crm_service import sync_contacts
+from backend.services.crm_service import sync_contacts
 
 load_dotenv()
 

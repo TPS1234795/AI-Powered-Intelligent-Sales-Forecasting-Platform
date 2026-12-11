@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 from fastapi import HTTPException
 
-from schemas_m3 import CRMLeadPayload
+from backend.schemas_m3 import CRMLeadPayload
 
 AUDIO_LIMIT = 24 * 1024 * 1024
 FORMATS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4", ".flac"}

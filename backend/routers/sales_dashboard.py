@@ -1,16 +1,16 @@
 
 from fastapi import APIRouter, HTTPException, Query
 
-from services.sales_forecasting import forecast_sales, forecast_deals
-from services.revenue_analysis import forecast_revenue_profit
-from services.sales_analytics import get_sales_analytics
-from services.strategic_insights import generate_strategic_insights
-from services.forecast_evaluation import evaluate_forecasts
+from backend.services.sales_forecasting import forecast_sales, forecast_deals
+from backend.services.revenue_analysis import forecast_revenue_profit
+from backend.services.sales_analytics import get_sales_analytics
+from backend.services.strategic_insights import generate_strategic_insights
+from backend.services.forecast_evaluation import evaluate_forecasts
 
 
 router = APIRouter(
     prefix="/api/dashboard",
-    tags=["Milestone 4 - Sales Dashboard"]
+    tags=["Reference dataset only · Superstore USD"]
 )
 
 
@@ -87,6 +87,7 @@ def dashboard_overview(
 
     try:
         return {
+            "dataset_label":"Superstore historical sample (USD)",
             "sales_forecast": {**forecast_sales(months), "forecast_deals": forecast_deals(months)},
             "revenue_forecast": forecast_revenue_profit(months),
             "sales_analytics": get_sales_analytics(),

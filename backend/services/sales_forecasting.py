@@ -6,6 +6,7 @@ import pandas as pd
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 
+# Dataset location
 DATA_PATH = (
     Path(__file__).resolve().parents[1]
     / "data"
@@ -52,19 +53,14 @@ def load_monthly_sales():
             "At least 24 months of sales data are required."
         )
 
-    if not np.isfinite(monthly_sales).all():
-        raise ValueError("Sales data contains invalid values.")
-
-    return monthly_sales.astype(float)
+    return monthly_sales
 
 
 def forecast_sales(forecast_months=6):
-    """Forecast future monthly sales using Holt-Winters."""
+    """Forecast future monthly sales."""
 
     if not isinstance(forecast_months, int):
-        raise ValueError(
-            "forecast_months must be an integer."
-        )
+        raise ValueError("forecast_months must be an integer.")
 
     if not 1 <= forecast_months <= 12:
         raise ValueError(
@@ -73,51 +69,18 @@ def forecast_sales(forecast_months=6):
 
     monthly_sales = load_monthly_sales()
 
-    # Primary seasonal forecasting model
+    # Seasonal forecasting when sufficient history is available
     model = ExponentialSmoothing(
         monthly_sales,
         trend="add",
-        damped_trend=True,
         seasonal="add",
         seasonal_periods=12,
-        initialization_method="heuristic"
+        initialization_method="estimated"
     )
 
-    try:
-        fitted_model = model.fit(
-            optimized=True,
-            method="L-BFGS-B",
-            use_brute=False
-        )
+    fitted_model = model.fit(optimized=True)
 
-        if not fitted_model.mle_retvals.get("success", False):
-            raise RuntimeError(
-                "Sales forecasting model failed to converge."
-            )
-
-    except Exception as primary_error:
-        # Fallback to a simpler additive trend model
-        fallback_model = ExponentialSmoothing(
-            monthly_sales,
-            trend="add",
-            initialization_method="heuristic"
-        )
-
-        fitted_model = fallback_model.fit(
-            optimized=True,
-            method="L-BFGS-B",
-            use_brute=False
-        )
-
-        if not fitted_model.mle_retvals.get("success", False):
-            raise RuntimeError(
-                "Both primary and fallback forecasting models failed."
-            ) from primary_error
-
-    predictions = fitted_model.forecast(
-        forecast_months
-    )
-
+    predictions = fitted_model.forecast(forecast_months)
     predictions = predictions.clip(lower=0)
 
     forecast_data = [

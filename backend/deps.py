@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-import models
+from backend import models
 
 
 # Fetch a lead using its ID.

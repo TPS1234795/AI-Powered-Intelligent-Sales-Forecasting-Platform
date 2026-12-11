@@ -180,6 +180,6 @@ def generate_json(
         )
 
     except Exception as error:
-        print(f"LLM ERROR ({name}): {type(error).__name__}: {error}")
+        print(f"LLM ERROR ({name}): {type(error).__name__}")
 
     return None, name

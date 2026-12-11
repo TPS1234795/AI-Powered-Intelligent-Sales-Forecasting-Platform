@@ -2,8 +2,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from database import get_db
-from services.hubspot import hubspot_service
+from backend.database import get_db
+from backend.services.hubspot import hubspot_service
 
 
 router = APIRouter(

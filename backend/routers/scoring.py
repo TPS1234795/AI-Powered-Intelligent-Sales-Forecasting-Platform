@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from backend.services.conversion_evaluation import fit_chronologically
 import joblib
 import numpy as np
 
@@ -39,8 +40,8 @@ from sklearn.model_selection import (
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-import intelligence
-import models
+from backend import intelligence
+from backend import models
 
 
 # ---------------------------------------------------------
@@ -95,7 +96,7 @@ FUNDING_LEVEL = {
 
 _lock = threading.Lock()
 
-_bundle: Optional[dict] = None
+_bundles = {}
 
 
 # ---------------------------------------------------------
@@ -324,30 +325,14 @@ def crm_dataset(db) -> Tuple[np.ndarray, np.ndarray]:
 
     """Load closed lead outcomes from the database."""
 
-    leads = (
-        db.query(models.Lead)
-        .filter(
-            models.Lead.lead_status.in_(
-                ["Closed Won", "Closed Lost"]
-            )
-        )
-        .all()
-    )
-
-    X = np.array([
-        extract_features(lead)
-        for lead in leads
-    ], dtype=float).reshape(
-        -1,
-        len(FEATURE_NAMES)
-    )
-
-    y = np.array([
-        1 if lead.lead_status == "Closed Won" else 0
-        for lead in leads
-    ], dtype=int)
-
-    return X, y
+    from datetime import date, datetime, timezone, timedelta
+    cutoff = datetime.now(timezone.utc).date() - timedelta(days=90)
+    leads = [lead for lead in db.query(models.Lead).all()
+             if lead.entry_features and lead.created_at.date() <= cutoff]
+    X = np.asarray([lead.entry_features for lead in leads], dtype=float).reshape(-1,len(FEATURE_NAMES))
+    y = np.asarray([int(lead.first_won_on is not None
+                        and lead.first_won_on <= lead.created_at.date()+timedelta(days=90)) for lead in leads])
+    return X, y, [lead.created_at.date() for lead in leads]
 
 
 # ---------------------------------------------------------
@@ -443,6 +428,7 @@ def evaluate(
 
         out.update(
             evaluation="holdout",
+            brier_score=round(float(np.mean((prob-yte)**2)),4),
 
             accuracy=round(
                 float(accuracy_score(yte, pred)),
@@ -518,7 +504,7 @@ def evaluate(
 # MODEL STORAGE
 # ---------------------------------------------------------
 
-def _model_path() -> Path:
+def _model_path(db=None) -> Path:
 
     """Return the model storage path."""
 
@@ -526,9 +512,10 @@ def _model_path() -> Path:
         Path(
             os.getenv(
                 "MODEL_DIR",
-                "./model_store"
+                "./.local/models"
             )
         )
+        / (db.info["user"].workspace if db is not None and db.info.get("user") else "offline")
         / "lead_model.joblib"
     )
 
@@ -551,7 +538,7 @@ def train(
         synthetic -> synthetic bootstrap data
     """
 
-    global _bundle
+    path = _model_path(db)
 
     if source not in (
         "auto",
@@ -571,7 +558,7 @@ def train(
 
     if source in ("auto", "crm") and db is not None:
 
-        Xc, yc = crm_dataset(db)
+        Xc, yc, intake_dates = crm_dataset(db)
 
         won = int(yc.sum())
 
@@ -594,9 +581,9 @@ def train(
         elif source == "crm":
 
             raise ValueError(
-                f"Need at least {MIN_CRM_SAMPLES} closed leads "
+                f"Need at least {MIN_CRM_SAMPLES} mature intake snapshots "
                 f"with {MIN_CRM_PER_CLASS}+ in each class "
-                f"(Closed Won / Closed Lost); "
+                f"(win within 90 days / other outcome); "
                 f"found {crm_counts}."
             )
 
@@ -606,21 +593,25 @@ def train(
             seed=seed
         )
 
-    metrics = evaluate(
-        X,
-        y,
-        seed
-    )
-
-    pipe = _pipeline().fit(
-        X,
-        y
-    )
+    calibrator = None
+    pipe = _pipeline()
+    if used=="crm":
+        try:
+            calibrator,metrics=fit_chronologically(pipe,X,y,intake_dates)
+        except ValueError:
+            if source=="crm":
+                raise
+            used="synthetic"
+            X,y=synthetic_dataset(seed=seed)
+    if used=="synthetic":
+        metrics=evaluate(X,y,seed)
+        pipe.fit(X,y)
 
     trained_at = datetime.utcnow()
 
     bundle = {
         "pipeline": pipe,
+        "calibrator":calibrator,
         "metrics": metrics,
         "source": used,
         "trained_at": trained_at.isoformat(),
@@ -629,22 +620,22 @@ def train(
         "crm_counts": crm_counts
     }
 
-    path = _model_path()
+    path = _model_path(db)
 
     path.parent.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    joblib.dump(
-        bundle,
-        path
-    )
+    from uuid import uuid4
+    temporary = path.with_suffix("."+uuid4().hex)
+    joblib.dump(bundle, temporary)
+    os.replace(temporary, path)
 
     with _lock:
-        _bundle = bundle
+        _bundles[path] = bundle
 
-    return model_info()
+    return model_info(db)
 
 
 # ---------------------------------------------------------
@@ -655,14 +646,12 @@ def get_bundle(db=None) -> dict:
 
     """Load saved model or train a new model."""
 
-    global _bundle
+    path = _model_path(db)
 
     with _lock:
 
-        if _bundle is not None:
-            return _bundle
-
-    path = _model_path()
+        if path in _bundles:
+            return _bundles[path]
 
     if path.exists():
 
@@ -673,7 +662,7 @@ def get_bundle(db=None) -> dict:
             if loaded.get("feature_names") == FEATURE_NAMES:
 
                 with _lock:
-                    _bundle = loaded
+                    _bundles[path] = loaded
 
                 return loaded
 
@@ -682,21 +671,21 @@ def get_bundle(db=None) -> dict:
 
     train(
         db,
-        source="auto"
+        source="synthetic"
     )
 
-    return _bundle
+    return _bundles[path]
 
 
 # ---------------------------------------------------------
 # MODEL INFORMATION
 # ---------------------------------------------------------
 
-def model_info() -> dict:
+def model_info(db=None) -> dict:
 
     """Return model details and feature importance."""
 
-    b = get_bundle()
+    b = get_bundle(db)
 
     clf = b["pipeline"].named_steps[
         "logisticregression"
@@ -724,7 +713,7 @@ def model_info() -> dict:
             "Trained on synthetic bootstrap data: "
             "validates the pipeline, not real-world accuracy. "
             "Retrain with POST /api/scoring/train once you have "
-            "enough Closed Won / Closed Lost leads."
+            "enough intake snapshots with a mature 90-day outcome."
         )
 
     else:
@@ -759,12 +748,12 @@ def _sigmoid(x: float) -> float:
 
 def explain(
     features: List[float],
-    top: int = 4
+    top: int = 4, db=None
 ) -> List[dict]:
 
     """Explain the strongest model feature contributions."""
 
-    pipe = get_bundle()["pipeline"]
+    pipe = get_bundle(db)["pipeline"]
 
     scaled = pipe.named_steps[
         "standardscaler"
@@ -774,6 +763,9 @@ def explain(
         "logisticregression"
     ].coef_[0]
 
+    calibrator=get_bundle(db).get("calibrator")
+    if calibrator is not None:
+        coefs=coefs*float(calibrator.coef_[0,0])
     contribs = [
         (f, float(c * x))
 
@@ -832,7 +824,7 @@ def qualification_for(priority: str) -> str:
 # COMPLETE LEAD SCORING
 # ---------------------------------------------------------
 
-def score_lead_full(lead) -> dict:
+def score_lead_full(lead, db=None) -> dict:
 
     """Calculate final lead score and conversion probability."""
 
@@ -848,16 +840,25 @@ def score_lead_full(lead) -> dict:
         )
 
         p = float(
-            get_bundle()
+            get_bundle(db)
             .get("pipeline")
             .predict_proba([feats])[0][1]
         )
 
-        drivers = explain(feats)
+        if get_bundle(db)["source"] == "crm":
+            if not lead.entry_features:
+                raise ValueError("No intake snapshot")
+            feats = lead.entry_features
+            bundle=get_bundle(db)
+            if bundle.get("calibrator") is None:
+                raise ValueError("No calibrated model available")
+            logit=bundle["pipeline"].decision_function([feats]).reshape(-1,1)
+            p=float(bundle["calibrator"].predict_proba(logit)[0][1])
+        drivers = explain(feats, db=db)
 
         method = "hybrid-ml"
 
-        version = get_bundle()["version"]
+        version = get_bundle(db)["version"]
 
     except Exception:
 
@@ -873,7 +874,7 @@ def score_lead_full(lead) -> dict:
 
         score = rule["lead_score"]
 
-        conv = rule["conversion_probability"]
+        conv = rule["conversion_probability"] / 100
 
     else:
 
@@ -889,10 +890,7 @@ def score_lead_full(lead) -> dict:
             min(score, 99)
         )
 
-        conv = round(
-            100 * p,
-            1
-        )
+        conv = round(p, 4)
 
     priority = priority_for(score)
 
@@ -920,7 +918,7 @@ def rescore(db, lead) -> "models.LeadScore":
 
     row = models.LeadScore(
         lead_id=lead.lead_id,
-        **score_lead_full(lead)
+        **score_lead_full(lead, db)
     )
 
     db.add(row)

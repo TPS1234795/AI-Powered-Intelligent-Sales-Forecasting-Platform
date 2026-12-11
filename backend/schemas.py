@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class LeadBase(BaseModel):
 
+    source: str = Field(default="Direct", min_length=1,max_length=100)
     company_name: str = Field(
         min_length=1,
         max_length=200
@@ -41,7 +42,7 @@ class LeadCreate(LeadBase):
 class LeadOut(LeadBase):
 
     model_config = ConfigDict(
-        from_attributes=True
+        protected_namespaces=(),        from_attributes=True
     )
 
     lead_id: int
@@ -59,7 +60,7 @@ class LeadOut(LeadBase):
 class InsightOut(BaseModel):
 
     model_config = ConfigDict(
-        from_attributes=True
+        protected_namespaces=(),        from_attributes=True
     )
 
     insight_id: int
@@ -90,7 +91,7 @@ class InsightOut(BaseModel):
 class ScoreOut(BaseModel):
 
     model_config = ConfigDict(
-        from_attributes=True
+        protected_namespaces=(),        from_attributes=True
     )
 
     score_id: int

@@ -2,12 +2,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from database import get_db
-import models
-from schemas_m3 import ConversationCreate
-from services.conversation_service import summarize_transcript
-from services.transcription_service import transcribe_audio, transcription_configured
-from services.followup_service import generate_followup
+from backend.database import get_db
+from backend import models
+from backend.schemas_m3 import ConversationCreate
+from backend.services.conversation_service import summarize_transcript
+from backend.services.transcription_service import transcribe_audio, transcription_configured
+from backend.services.followup_service import generate_followup
 
 router = APIRouter(prefix="/api/conversations", tags=["Milestone 3 - Conversation Intelligence"])
 
@@ -27,7 +27,7 @@ def conversation_capabilities():
 @router.post("/transcribe")
 async def transcribe_recording(file: UploadFile = File(...)):
     try:
-        content = await file.read()
+        content = await file.read(24*1024*1024+1)
         return transcribe_audio(file.filename or "recording", content)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -50,6 +50,14 @@ def create_summary(payload: ConversationCreate, db: Session = Depends(get_db)):
             sentiment=result["sentiment"], outcome=result["outcome"], source=result["source"]
         )
         db.add(conversation)
+        from datetime import date
+        from backend.ledger import FollowUp
+        actions = result.get("action_items") or [{"task":"Review the meeting and confirm the next step."}]
+        for action in actions[:8]:
+            title = action.get("task") if isinstance(action,dict) else str(action)
+            if title:
+                db.add(FollowUp(lead_id=payload.lead_id,title=title[:500],due=date.today(),
+                                evidence=f"Meeting: {payload.title or 'Sales conversation'}"))
         db.commit()
         db.refresh(conversation)
         return conversation
@@ -58,7 +66,7 @@ def create_summary(payload: ConversationCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Summarization failed: {str(exc)}")
+        raise HTTPException(status_code=500, detail="The meeting could not be saved.")
 
 
 @router.get("")
@@ -125,3 +133,27 @@ def get_conversation(conversation_id: int, db: Session = Depends(get_db)):
     if item is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return item
+
+@router.post("/{conversation_id}/draft", status_code=201)
+def draft_follow_up(conversation_id: int, db: Session = Depends(get_db)):
+    meeting = get_conversation(conversation_id, db)
+    lead = db.get(models.Lead, meeting.lead_id)
+    if lead is None:
+        raise HTTPException(404, "The linked lead is no longer available.")
+    tasks = [item.get("task") if isinstance(item, dict) else item
+             for item in (meeting.action_items or [])]
+    next_steps = "\n".join(f"- {task}" for task in tasks if isinstance(task, str) and task.strip())
+    name = (lead.contact_name or "").split()
+    body = f"Hi {name[0] if name else 'there'},\n\nThanks for taking the time to meet.\n\n{meeting.summary or ''}"
+    if next_steps:
+        body += f"\n\nNext steps we discussed:\n{next_steps}"
+    body += "\n\nPlease let me know if I missed anything."
+    draft = models.OutreachCampaign(
+        lead_id=lead.lead_id, channel="email", campaign_status="Draft",
+        email_subject=f"Follow-up on {meeting.title or 'our meeting'}"[:300],
+        email_content=body, goal="follow_up", source="meeting", tone="professional",
+    )
+    db.add(draft)
+    db.commit()
+    db.refresh(draft)
+    return draft

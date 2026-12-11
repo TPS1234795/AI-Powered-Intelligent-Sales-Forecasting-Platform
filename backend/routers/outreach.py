@@ -21,9 +21,9 @@ from datetime import datetime
 from email.message import EmailMessage
 from typing import Dict, Optional
 
-import intelligence
-import llm
-import models
+from backend import intelligence
+from backend import llm
+from backend import models
 
 
 # ---------------------------------------------------------

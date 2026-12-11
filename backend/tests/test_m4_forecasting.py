@@ -1,6 +1,6 @@
-from services.forecast_evaluation import evaluate_forecasts
-from services.sales_forecasting import forecast_deals, forecast_sales
-from services.sales_analytics import get_sales_analytics
+from backend.services.forecast_evaluation import evaluate_forecasts
+from backend.services.sales_forecasting import forecast_deals, forecast_sales
+from backend.services.sales_analytics import get_sales_analytics
 
 
 def test_sales_and_deal_forecasts_return_requested_horizon():

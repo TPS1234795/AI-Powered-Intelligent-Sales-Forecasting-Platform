@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect,useRef,useState } from "react";
 
 const EMPTY = {
   company_name: "", industry: "", contact_name: "", contact_title: "", email: "", phone: "",
   website: "", company_size: "", annual_revenue: "", location: "", funding_stage: "",
-  tech_stack: "", notes: "", lead_status: "New",
+  tech_stack: "", notes: "", source:"Direct", lead_status: "New",
 };
 
 export default function LeadForm({ lead, stages, onSave, onClose }) {
+  const dialog=useRef(null);
+  useEffect(()=>{const el=dialog.current;el.showModal();return()=>el.close();},[]);
   const [form, setForm] = useState(
     lead ? { ...EMPTY, ...Object.fromEntries(Object.entries(lead).map(([k, v]) => [k, v ?? ""])), tech_stack: (lead.tech_stack || []).join(", ") } : EMPTY
   );
@@ -41,12 +43,13 @@ export default function LeadForm({ lead, stages, onSave, onClose }) {
   );
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label={lead ? "Edit prospect" : "Add prospect"}>
+    <dialog ref={dialog} className="sg-lead-dialog" onCancel={e=>{e.preventDefault();if(!saving)onClose();}} aria-label={lead ? "Edit prospect" : "Add prospect"}>
       <form className="modal" onSubmit={submit}>
         <h2>{lead ? "Edit prospect" : "Add prospect"}</h2>
         <div className="form-grid">
           {input("company_name", "Company name *", { autoFocus: true })}
           {input("industry", "Industry")}
+          {input("source", "Lead source", {maxLength:100,required:true})}
           {input("contact_name", "Contact name")}
           {input("contact_title", "Contact title")}
           {input("email", "Email", { type: "email" })}
@@ -82,6 +85,6 @@ export default function LeadForm({ lead, stages, onSave, onClose }) {
           <button className="btn primary" disabled={saving}>{saving ? "Saving…" : "Save prospect"}</button>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }

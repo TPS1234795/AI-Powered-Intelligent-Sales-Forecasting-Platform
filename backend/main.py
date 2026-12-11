@@ -1,24 +1,30 @@
+import os
+from datetime import date, datetime, timezone
+from backend import auth, product_catalog
+from backend.routers import workspace
+from fastapi import APIRouter
+from sqlalchemy.exc import IntegrityError
+from backend.database import ensure_schema
 
 import csv
 import io
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from routers import hubspot, followup
-
+from backend.routers import hubspot
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session
 
-import models
-import schemas
-from routers import outreach
-from routers import scoring
-from routers import crm, conversations, sales_dashboard
+from backend import models
+from backend import schemas
+from backend.routers import outreach
+from backend.routers import scoring
+from backend.routers import crm, conversations, sales_dashboard
 
-from database import Base, SessionLocal, engine, get_db
-from intelligence import generate_insight
+from backend.database import Base, SessionLocal, engine, get_db
+from backend.intelligence import generate_insight
 
 
 # =========================================================
@@ -113,20 +119,7 @@ class EventRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-
-    db = SessionLocal()
-
-    try:
-        if db.query(models.Lead).count() == 0:
-            for row in SEED:
-                db.add(models.Lead(**row))
-
-            db.commit()
-
-    finally:
-        db.close()
-
+    ensure_schema()
     yield
 
 
@@ -140,16 +133,17 @@ app = FastAPI(
         "AI Sales Assistant and Lead Intelligence Platform "
         "with CRM Integration and Conversation Intelligence."
     ),
-    version="3.0.0",
+    version="4.0.0",
     lifespan=lifespan
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
+    allow_origins=[] if auth.production else [
         "http://localhost:5173",
         "http://127.0.0.1:5173"
     ],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
 )
@@ -160,11 +154,20 @@ app.add_middleware(
 # =========================================================
 
  
-app.include_router(crm.router)
-app.include_router(conversations.router)
-app.include_router(sales_dashboard.router)
-app.include_router(hubspot.router)
-app.include_router(followup.router)
+private = APIRouter(dependencies=[Depends(auth.current_user)])
+private.include_router(crm.router)
+private.include_router(conversations.router)
+private.include_router(sales_dashboard.router)
+private.include_router(hubspot.router, dependencies=[Depends(auth.admin)])
+app.include_router(auth.router)
+app.include_router(workspace.router)
+app.include_router(product_catalog.router)
+
+@app.get("/health")
+def health(db=Depends(get_db)):
+    from sqlalchemy import text
+    return {"status": "ok", "schema_version": db.scalar(text("SELECT MAX(version) FROM schema_versions"))}
+
 # =========================================================
 # COMMON HELPER FUNCTIONS
 # =========================================================
@@ -217,12 +220,12 @@ def check_status(status: str):
 # MILESTONE 1: BASIC ROUTES
 # =========================================================
 
-@app.get("/api/stages")
+@private.get("/api/stages")
 def stages():
     return models.STAGES
 
 
-@app.get("/api/stats")
+@private.get("/api/stats")
 def stats(db: Session = Depends(get_db)):
 
     by_status = dict(
@@ -261,7 +264,7 @@ def stats(db: Session = Depends(get_db)):
 # MILESTONE 1: LEAD MANAGEMENT
 # =========================================================
 
-@app.get(
+@private.get(
     "/api/leads",
     response_model=List[schemas.LeadOut]
 )
@@ -295,7 +298,7 @@ def list_leads(
     ).all()
 
 
-@app.post(
+@private.post(
     "/api/leads",
     response_model=schemas.LeadOut,
     status_code=201
@@ -311,6 +314,10 @@ def create_lead(
         **payload.model_dump()
     )
 
+    if lead.lead_status not in ("Closed Won","Closed Lost"):
+        lead.entry_features = scoring.extract_features(lead, {})
+    else:
+        lead.outcome_date = datetime.now(timezone.utc).date()
     db.add(lead)
     db.commit()
     db.refresh(lead)
@@ -318,7 +325,7 @@ def create_lead(
     return lead
 
 
-@app.get(
+@private.get(
     "/api/leads/{lead_id}",
     response_model=schemas.LeadOut
 )
@@ -330,7 +337,7 @@ def get_lead(
     return get_lead_or_404(db, lead_id)
 
 
-@app.put(
+@private.put(
     "/api/leads/{lead_id}",
     response_model=schemas.LeadOut
 )
@@ -344,6 +351,8 @@ def update_lead(
 
     lead = get_lead_or_404(db, lead_id)
 
+    if payload.lead_status != lead.lead_status:
+        lead.outcome_date = datetime.now(timezone.utc).date() if payload.lead_status in ("Closed Won","Closed Lost") else None
     for key, value in payload.model_dump().items():
         setattr(lead, key, value)
 
@@ -353,7 +362,7 @@ def update_lead(
     return lead
 
 
-@app.delete(
+@private.delete(
     "/api/leads/{lead_id}",
     status_code=204
 )
@@ -365,22 +374,27 @@ def delete_lead(
     lead = get_lead_or_404(db, lead_id)
 
     db.delete(lead)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This lead has linked deals, CRM mappings or meetings. Retain it for history.")
 
 
 # =========================================================
 # MILESTONE 1: CSV IMPORT
 # =========================================================
 
-@app.post("/api/leads/import")
+@private.post("/api/leads/import")
 async def import_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
 
-    raw = (
-        await file.read()
-    ).decode(
+    content = await file.read(4*1024*1024+1)
+    if len(content)>4*1024*1024:
+        raise HTTPException(413,"Maximum file size is 4 MiB.")
+    raw = content.decode(
         "utf-8-sig",
         errors="replace"
     )
@@ -459,7 +473,7 @@ async def import_csv(
 # MILESTONE 1: LEAD INTELLIGENCE
 # =========================================================
 
-@app.get(
+@private.get(
     "/api/leads/{lead_id}/intelligence",
     response_model=schemas.IntelligenceOut
 )
@@ -486,16 +500,16 @@ def get_intelligence(
 # MILESTONE 2: ML MODEL INFORMATION
 # =========================================================
 
-@app.get("/api/scoring/model")
-def get_model_info():
+@private.get("/api/scoring/model")
+def get_model_info(db=Depends(get_db)):
 
     try:
-        return scoring.model_info()
+        return scoring.model_info(db)
 
     except (FileNotFoundError, RuntimeError):
         try:
-            scoring.train(source="synthetic")
-            return scoring.model_info()
+            scoring.train(db, source="synthetic")
+            return scoring.model_info(db)
 
         except Exception as exc:
             raise HTTPException(
@@ -504,7 +518,7 @@ def get_model_info():
             )
 
 
-@app.post("/api/scoring/train")
+@private.post("/api/scoring/train", dependencies=[Depends(auth.manager)])
 def train_scoring_model(
     payload: TrainRequest,
     db: Session = Depends(get_db)
@@ -527,7 +541,7 @@ def train_scoring_model(
 # MILESTONE 2: LEAD ANALYSIS
 # =========================================================
 
-@app.post("/api/leads/{lead_id}/analyze")
+@private.post("/api/leads/{lead_id}/analyze")
 def analyze_lead(
     lead_id: int,
     db: Session = Depends(get_db)
@@ -568,7 +582,7 @@ def analyze_lead(
 # MILESTONE 2: LEAD QUALIFICATION
 # =========================================================
 
-@app.get("/api/leads/{lead_id}/qualification")
+@private.get("/api/leads/{lead_id}/qualification")
 def get_qualification(
     lead_id: int,
     db: Session = Depends(get_db)
@@ -609,7 +623,7 @@ def get_qualification(
 # MILESTONE 2: GENERATE OUTREACH EMAIL
 # =========================================================
 
-@app.post(
+@private.post(
     "/api/leads/{lead_id}/outreach/generate",
     status_code=201
 )
@@ -658,7 +672,7 @@ def generate_outreach(
 # MILESTONE 2: EDIT OUTREACH EMAIL
 # =========================================================
 
-@app.put("/api/outreach/{campaign_id}")
+@private.put("/api/outreach/{campaign_id}")
 def edit_outreach(
     campaign_id: int,
     payload: OutreachEditRequest,
@@ -693,7 +707,7 @@ def edit_outreach(
 # MILESTONE 2: SEND OUTREACH EMAIL
 # =========================================================
 
-@app.post("/api/outreach/{campaign_id}/send")
+@private.post("/api/outreach/{campaign_id}/send")
 def send_outreach(
     campaign_id: int,
     db: Session = Depends(get_db)
@@ -715,32 +729,31 @@ def send_outreach(
             detail="Campaign has already been sent"
         )
 
-    try:
-        delivery = outreach.deliver(
-            lead,
-            campaign
-        )
-
-        campaign.delivery = delivery
-
-        outreach.record_event(
-            db,
-            lead,
-            "sent",
-            campaign
-        )
-
-        db.refresh(campaign)
-
-        return campaign
-
-    except Exception as exc:
+    if not os.getenv("SMTP_HOST"):
+        raise HTTPException(409,"SMTP is unavailable. The message remains a draft.")
+    # Durably reserve delivery before contacting SMTP, including across workers.
+    claim=db.execute(update(models.OutreachCampaign).where(
+        models.OutreachCampaign.campaign_id==campaign_id,
+        models.OutreachCampaign.campaign_status=="Draft"
+    ).values(campaign_status="Queued"))
+    if claim.rowcount!=1:
         db.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail=str(exc)
-        )
+        raise HTTPException(409,"This message is already processing.")
+    db.commit()
+    try:
+        delivery=outreach.deliver(lead,campaign)
+    except Exception:
+        campaign.campaign_status="Failed"
+        campaign.delivery="unconfirmed"
+        db.commit()
+        raise HTTPException(502,"SMTP delivery could not be confirmed. Check the mail provider before retrying.")
+    if delivery!="smtp":
+        campaign.campaign_status="Draft"
+        db.commit()
+        raise HTTPException(409,"SMTP is unavailable. The message remains a draft.")
+    campaign.delivery=delivery
+    outreach.record_event(db,lead,"sent",campaign)
+    return campaign
 
 
 # =========================================================
@@ -748,7 +761,7 @@ def send_outreach(
 # Keep this route BEFORE /api/outreach/{campaign_id}
 # =========================================================
 
-@app.get("/api/outreach/analytics")
+@private.get("/api/outreach/analytics")
 def get_outreach_analytics(
     db: Session = Depends(get_db)
 ):
@@ -760,7 +773,7 @@ def get_outreach_analytics(
 # MILESTONE 2: GET ALL OUTREACH CAMPAIGNS FOR A LEAD
 # =========================================================
 
-@app.get("/api/leads/{lead_id}/outreach/campaigns")
+@private.get("/api/leads/{lead_id}/outreach/campaigns")
 def get_lead_campaigns(
     lead_id: int,
     db: Session = Depends(get_db)
@@ -784,7 +797,7 @@ def get_lead_campaigns(
 # MILESTONE 2: GET OUTREACH CAMPAIGN
 # =========================================================
 
-@app.get("/api/outreach/{campaign_id}")
+@private.get("/api/outreach/{campaign_id}")
 def get_outreach(
     campaign_id: int,
     db: Session = Depends(get_db)
@@ -800,7 +813,7 @@ def get_outreach(
 # MILESTONE 2: ENGAGEMENT EVENT TRACKING
 # =========================================================
 
-@app.post(
+@private.post(
     "/api/leads/{lead_id}/events",
     status_code=201
 )
@@ -833,7 +846,11 @@ def create_engagement_event(
                 detail="Campaign does not belong to this lead"
             )
 
-        if campaign.campaign_status == "Draft":
+        if payload.event_type == "sent" and (campaign.sent_at or campaign.campaign_status!="Draft"):
+            raise HTTPException(409,"Delivery already recorded.")
+        if payload.event_type == "sent":
+            campaign.delivery = "manual-confirmed"
+        if not campaign.sent_at and payload.event_type != "sent":
             raise HTTPException(
                 status_code=409,
                 detail="Cannot track engagement before sending"
@@ -872,7 +889,7 @@ def create_engagement_event(
 # MILESTONE 2: ENGAGEMENT SUMMARY
 # =========================================================
 
-@app.get("/api/leads/{lead_id}/engagement")
+@private.get("/api/leads/{lead_id}/engagement")
 def get_lead_engagement(
     lead_id: int,
     db: Session = Depends(get_db)
@@ -890,7 +907,7 @@ def get_lead_engagement(
 # MILESTONE 2: NEXT BEST ACTION
 # =========================================================
 
-@app.get("/api/leads/{lead_id}/recommendation")
+@private.get("/api/leads/{lead_id}/recommendation")
 def get_lead_recommendation(
     lead_id: int,
     db: Session = Depends(get_db)
@@ -902,3 +919,23 @@ def get_lead_recommendation(
     )
 
     return outreach.recommend_next_step(lead)
+
+
+app.include_router(private)
+
+# Production serves Vite assets and nested client routes from the same origin.
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+if (dist / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    if (dist / "templates").is_dir():
+        app.mount("/templates", StaticFiles(directory=dist / "templates"), name="templates")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def workspace_page(path: str):
+        if path == "api" or path.startswith("api/") or "." in path.rsplit("/",1)[-1]:
+            raise HTTPException(404,"Page unavailable.")
+        return FileResponse(dist / "index.html",headers={"Cache-Control":"no-cache"})

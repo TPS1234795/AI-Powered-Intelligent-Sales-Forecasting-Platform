@@ -12,8 +12,8 @@ Usage:
 import json
 import sys
 
-from database import SessionLocal, ensure_schema
-import scoring
+from backend.database import SessionLocal, ensure_schema
+from backend.routers import scoring
 
 
 if __name__ == "__main__":

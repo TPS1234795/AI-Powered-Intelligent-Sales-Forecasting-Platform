@@ -1,43 +1,26 @@
-
-const BASE = import.meta.env.VITE_API_URL || "/api";
-
-async function request(path, options = {}) {
-  const isForm = options.body instanceof FormData;
-
-  const headers = {
-    ...(options.headers || {}),
-  };
-
-  if (!isForm) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  const res = await fetch(BASE + path, {
-    ...options,
-    headers,
-  });
-
-  if (!res.ok) {
-    let message = res.statusText;
-
-    try {
-      const body = await res.json();
-
-      message =
-        typeof body.detail === "string"
-          ? body.detail
-          : JSON.stringify(body.detail);
-    } catch {
-      // Keep the default status message.
-    }
-
-    throw new Error(message);
-  }
-
-  return res.status === 204 ? null : res.json();
-}
+import { request } from "./session";
 
 export const api = {
+  salesDashboardOverview: (months=6) => request("/dashboard/overview?months="+months),
+  capabilities: () => request("/integrations/crm/capabilities"),
+  crmLogs: () => request("/integrations/crm/logs"),
+  crmMappings: () => request("/integrations/crm/mappings"),
+  hubspotContacts: (params = {}) =>
+    request("/integrations/crm/hubspot/contacts?" + new URLSearchParams(params)),
+  syncContacts: (platform, records) =>
+    request(`/integrations/crm/${platform}/sync`, {
+      method: "POST", body: JSON.stringify({ records }),
+    }),
+  conversations: () => request("/conversations?limit=200"),
+  summarize: (meeting) => request("/conversations/summarize", {
+    method: "POST", body: JSON.stringify(meeting),
+  }),
+  transcribe: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request("/conversations/transcribe", { method: "POST", body: form });
+  },
+  meetingDraft: (id) => request(`/conversations/${id}/draft`, { method: "POST" }),
 
   // =====================================================
   // MILESTONE 1: BASIC APIs
@@ -184,46 +167,4 @@ export const api = {
 
   outreachAnalytics: () =>
     request("/outreach/analytics"),
-
-  // =====================================================
-  // MILESTONE 3: CONVERSATION INTELLIGENCE
-  // =====================================================
-
-  conversations: () => request("/conversations"),
-
-  capabilities: () => request("/conversations/capabilities"),
-
-  summarize: (data) => request("/conversations/summarize", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
-  predictDealFromConversation: (data) => request("/conversations/predict-deal", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
-
-  transcribe: (file) => {
-    const form = new FormData();
-    form.append("file", file);
-    return request("/conversations/transcribe", {
-      method: "POST",
-      body: form,
-    });
-  },
-
-  meetingDraft: (conversationId) =>
-    request(`/conversations/${conversationId}/followup`),
-
-  // MILESTONE 4: SALES FORECASTING & BUSINESS INTELLIGENCE
-  salesForecast: (months = 6) =>
-    request(`/dashboard/forecast?months=${months}`),
-  revenueForecast: (months = 6) =>
-    request(`/dashboard/revenue-forecast?months=${months}`),
-  salesAnalysis: () =>
-    request("/dashboard/analytics"),
-  strategicInsights: () =>
-    request("/dashboard/insights"),
-  salesDashboardOverview: (months = 6) =>
-    request(`/dashboard/overview?months=${months}`),
-
 };

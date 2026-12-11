@@ -1,13 +1,18 @@
+import os
+from backend.auth import admin,current_user
+from fastapi import Header
+import secrets
+from backend.services.milestone_providers import hubspot_page
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from database import get_db
-import models
+from backend.database import get_db
+from backend import models
 
-from schemas_m3 import CRMSyncRequest
-from services.crm_service import sync_contacts
-from services.hubspot import hubspot_service
+from backend.schemas_m3 import CRMSyncRequest
+from backend.services.crm_service import sync_contacts
+from backend.services.hubspot import hubspot_service
 
 
 router = APIRouter(
@@ -38,7 +43,7 @@ def sync_crm(
         db.rollback()
         raise HTTPException(
             status_code=500,
-            detail=f"CRM sync failed: {str(exc)}"
+            detail="CRM sync could not be saved. Check the record identifiers and retry."
         )
 
 
@@ -46,14 +51,18 @@ def sync_crm(
 def crm_webhook(
     platform: str,
     payload: CRMSyncRequest,
+    x_webhook_key: str = Header(default=""),
     db: Session = Depends(get_db)
 ):
+    key=os.getenv("CRM_WEBHOOK_KEY")
+    if not key or not secrets.compare_digest(key,x_webhook_key):
+        raise HTTPException(403,"Invalid webhook credentials.")
     return sync_crm(platform, payload, db)
 
 
 # HubSpot connection status
 
-@router.get("/hubspot/status")
+@router.get("/hubspot/status", dependencies=[Depends(admin)])
 def hubspot_status():
     try:
         return hubspot_service.get_status()
@@ -64,13 +73,13 @@ def hubspot_status():
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"HubSpot connection error: {str(exc)}"
+            detail="HubSpot connection failed. Check the configured token."
         )
 
 
 # Import HubSpot contacts into SalesGenie
 
-@router.post("/hubspot/pull")
+@router.post("/hubspot/pull", dependencies=[Depends(admin)])
 def pull_hubspot_contacts(
     limit: int = 100,
     db: Session = Depends(get_db)
@@ -85,7 +94,7 @@ def pull_hubspot_contacts(
         db.rollback()
         raise HTTPException(
             status_code=502,
-            detail=f"HubSpot synchronization failed: {str(exc)}"
+            detail="HubSpot synchronization failed. Check provider access and try again."
         )
 
 
@@ -122,4 +131,22 @@ def lead_crm_mappings(
         models.CRMContactMapping
     ).filter_by(
         lead_id=lead_id
+    ).all()
+@router.get("/capabilities")
+def capabilities(user=Depends(current_user)):
+    return {
+        "hubspot_configured": user.role=="admin" and bool(os.getenv("HUBSPOT_ACCESS_TOKEN", "").strip()),
+        "transcription_configured": bool(os.getenv("GROQ_API_KEY", "").strip()),
+    }
+
+
+@router.get("/hubspot/contacts", dependencies=[Depends(admin)])
+async def preview_contacts(after: str = None, external_id: str = None):
+    return await hubspot_page(after, external_id)
+
+
+@router.get("/mappings")
+def contact_mappings(db: Session = Depends(get_db)):
+    return db.query(models.CRMContactMapping).order_by(
+        models.CRMContactMapping.last_synced_at.desc()
     ).all()

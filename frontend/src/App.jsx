@@ -19,9 +19,11 @@ import LeadForm from "./components/LeadForm";
 import OutreachStudio from "./components/OutreachStudio";
 import OpportunityRadar from "./components/OpportunityRadar";
 import AnalyticsPage from "./components/AnalyticsPage";
+import ProfilePage from "./components/ProfilePage";
 import SettingsPage from "./components/SettingsPage";
 import Meetings from "./milestone/Meetings";
 import Integrations from "./milestone/Integrations";
+import SalesGenieLogo from "./components/SalesGenieLogo";
 import SalesDesk from "./components/SalesDesk";
 import { AccountSettings } from "./components/Account";
 import { signOut } from "./session";
@@ -54,9 +56,10 @@ function route() {
 // MAIN APPLICATION
 // =====================================================
 
-export default function App({user,theme,setTheme}) {
+export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceChange}) {
   const [page, updatePage] = useState(route);
   const initials=user.name.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase();
+  const avatar=user.demo ? <span className="demo-portrait" aria-hidden="true"/> : initials;
   function setPage(next, id) {
     const path=next==="workspace"?"leads/"+(id||selectedId):next;
     if(location.pathname!=="/"+path) history.pushState(null,"","/"+path+location.search);
@@ -318,7 +321,7 @@ export default function App({user,theme,setTheme}) {
     page === "workspace" ? "leads" : page;
 
   const pageName =
-    NAV.find((n) => n.id === activePage)?.label || (page === "welcome" ? "Workspace access" : "Lead workspace");
+    page === "profile" ? "My profile" : NAV.find((n) => n.id === activePage)?.label || (page === "welcome" ? "Workspace access" : "Lead workspace");
 
   // =====================================================
   // APPLICATION UI
@@ -336,12 +339,7 @@ export default function App({user,theme,setTheme}) {
             onClick={() => setPage("command")}
             aria-label="SalesGenie Command Center"
           >
-            <span className="brand-mark">s</span>
-
-            <span className="brand-text">
-              <b>salesgenie</b>
-              <small>INTELLIGENCE WORKSPACE</small>
-            </span>
+            <SalesGenieLogo/>
           </button>
 
           <button
@@ -417,11 +415,10 @@ export default function App({user,theme,setTheme}) {
 
         <button
           className="profile-button"
-          onClick={() =>
-            setMenu(menu === "user" ? "" : "user")
-          }
+          aria-label="View my profile"
+          onClick={() => setPage("profile")}
         >
-          <span className="avatar">{initials}</span>
+          <span className="avatar">{avatar}</span>
 
           <span>
             <b>{user.name}</b>
@@ -439,8 +436,7 @@ export default function App({user,theme,setTheme}) {
         <header className="topbar">
 
           <div className="mobile-brand">
-            <span className="brand-mark">s</span>
-            <b>salesgenie</b>
+            <SalesGenieLogo/>
           </div>
 
           <div className="breadcrumbs">
@@ -501,7 +497,7 @@ export default function App({user,theme,setTheme}) {
               }
               aria-label="Open user menu"
             >
-              {initials}
+              {avatar}
             </button>
           </div>
 
@@ -553,8 +549,9 @@ export default function App({user,theme,setTheme}) {
                   <b>{user.name}</b>
 
                   <small className="popover-email">
-                    Sales workspace
+                    {user.email}
                   </small>
+                  <button className="popover-action" onClick={()=>setPage("profile")}>My profile <Icon name="arrow" size={14}/></button>
                   <button className="popover-action" onClick={()=>signOut().catch(e=>notify(e.message,"error"))}>Sign out</button>
 
                   <button
@@ -576,7 +573,11 @@ export default function App({user,theme,setTheme}) {
         {/* PAGE CONTENT */}
         <div className="page-content">
 
-          {page === "meetings" ? (
+          {page === "profile" ? (
+            <ProfilePage user={user} initials={initials} onProfileChange={onProfileChange}
+              theme={theme} setTheme={setTheme} voice={voice} onVoiceChange={onVoiceChange}
+              onSettings={()=>setPage("settings")}/>
+          ) : page === "meetings" ? (
             <Meetings leads={leads} initialLead={meetingLead} onOpenLead={openLead}
               onDraft={lead=>{setSelectedId(lead.lead_id);setPendingSignal(null);setPage("outreach");notify("Meeting follow-up opened in Outreach Studio");}}
               onCRM={()=>setPage("crm")}/>
@@ -719,7 +720,8 @@ export default function App({user,theme,setTheme}) {
       </main>
 
       {more && <nav className="m3-more" aria-label="More workspace pages">{NAV.filter(n=>!["command","leads","outreach","meetings"].includes(n.id)).map(n=>
-        <button key={n.id} onClick={()=>setPage(n.id)}><Icon name={n.icon}/>{n.label}</button>)}</nav>}
+        <button key={n.id} onClick={()=>setPage(n.id)}><Icon name={n.icon}/>{n.label}</button>)}
+        <button onClick={()=>setPage("profile")}><Icon name="users"/>My profile</button></nav>}
       <nav className="m3-mobile-nav" aria-label="Mobile navigation">
         {[["command","grid","Dashboard"],["leads","users","Leads"],["outreach","mail","AI / Outreach"],["meetings","wave","Conversations"]].map(([id,icon,label])=>
           <button key={id} aria-current={activePage===id?"page":undefined} onClick={()=>{setMeetingLead(null);setPage(id);}}>

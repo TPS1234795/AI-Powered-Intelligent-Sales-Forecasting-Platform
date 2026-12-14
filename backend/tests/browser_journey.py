@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def serve(port):
     import threading
     import uvicorn
-    server=uvicorn.Server(uvicorn.Config("backend.main:app",host="127.0.0.1",port=int(port),log_level="info",access_log=False))
+    server=uvicorn.Server(uvicorn.Config("backend.main:app",host="127.0.0.1",port=int(port),
+                                       log_level="info",access_log=False,timeout_graceful_shutdown=5))
     def stop_on_input():
         marker=Path(os.environ["SG_JOURNEY_STOP"])
         while not marker.exists():
@@ -30,6 +31,22 @@ def stop(child):
     if child.poll() is None:
         child.stop_marker.touch()
     child.wait(timeout=25)
+
+
+def check_profile(page, origin):
+    page.get_by_role("link",name="My profile").click()
+    page.get_by_role("heading",name="My profile").wait_for()
+    name=page.get_by_label("Display name",exact=True)
+    original=name.input_value()
+    for value in ("Mira Test",original):
+        name.fill(value)
+        page.get_by_role("button",name="Save changes",exact=True).click()
+        page.get_by_text("Your display name has been saved.").wait_for()
+        page.reload()
+        name.wait_for()
+        assert name.input_value()==value
+    page.goto(origin+"/command")
+    page.locator(".sales-gallery").wait_for()
 
 
 def check_charts(page, origin):
@@ -127,6 +144,7 @@ def main():
                 page.get_by_role("button",name="Sign in",exact=True).click()
                 page.get_by_role("heading",name="Net sales outlook").wait_for()
                 page.get_by_text("182 transaction lines.",exact=False).first.wait_for()
+                check_profile(page,origin)
                 if os.getenv("SG_SCREENSHOTS"):
                     out=Path(os.environ["SG_SCREENSHOTS"]);out.mkdir(parents=True,exist_ok=True)
                     page.screenshot(path=str(out/"dashboard.png"))
@@ -190,7 +208,7 @@ def main():
                         page.get_by_title(theme.title()+" theme",exact=True).first.click()
                         expected=theme if theme!="system" else ("dark" if page.evaluate("matchMedia('(prefers-color-scheme:dark)').matches") else "light")
                         page.wait_for_function("t=>document.documentElement.dataset.theme===t",arg=expected)
-                        for route in ("command","forecast","records","performance","leads","outreach","meetings","radar","analytics","crm","settings"):
+                        for route in ("command","profile","forecast","records","performance","leads","outreach","meetings","radar","analytics","crm","settings"):
                             page.goto(origin+"/"+route)
                             page.locator(".page-content").wait_for()
                             page.wait_for_load_state("networkidle")

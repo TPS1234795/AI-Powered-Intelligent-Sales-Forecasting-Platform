@@ -50,13 +50,13 @@ def create_summary(payload: ConversationCreate, db: Session = Depends(get_db)):
             sentiment=result["sentiment"], outcome=result["outcome"], source=result["source"]
         )
         db.add(conversation)
-        from datetime import date
+        from datetime import datetime, timezone
         from backend.ledger import FollowUp
         actions = result.get("action_items") or [{"task":"Review the meeting and confirm the next step."}]
         for action in actions[:8]:
             title = action.get("task") if isinstance(action,dict) else str(action)
             if title:
-                db.add(FollowUp(lead_id=payload.lead_id,title=title[:500],due=date.today(),
+                db.add(FollowUp(lead_id=payload.lead_id,title=title[:500],due=datetime.now(timezone.utc).date(),
                                 evidence=f"Meeting: {payload.title or 'Sales conversation'}"))
         db.commit()
         db.refresh(conversation)

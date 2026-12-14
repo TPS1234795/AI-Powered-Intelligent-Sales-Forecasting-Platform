@@ -102,6 +102,12 @@ def test_role_and_session_isolation(client,lead_id):
         first=login.json()["access_token"]
         other.headers["Authorization"]="Bearer "+first
         assert other.get("/api/auth/me").json()["role"]=="salesperson"
+        original = client.get("/api/auth/me").json()
+        assert other.patch("/api/auth/me",json={"name":"   "}).status_code == 422
+        assert other.patch("/api/auth/me",json={"name":"Private","role":"manager"}).status_code == 422
+        assert other.patch("/api/auth/me",json={"name":"  Sam Lee  "}).json()["name"] == "Sam Lee"
+        assert other.get("/api/auth/me").json()["name"] == "Sam Lee"
+        assert client.get("/api/auth/me").json() == original
         assert other.get(f"/api/leads/{lead_id}").status_code==404
         assert other.get(f"/api/outreach/{campaign['campaign_id']}").status_code==404
         assert other.get("/api/stats").json()["by_status"]=={}

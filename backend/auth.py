@@ -212,6 +212,18 @@ def me(user=Depends(current_user)):
     return profile(user)
 
 
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=100, pattern=r"\S")
+
+
+@router.patch("/me", dependencies=[Depends(check_browser)])
+def update_profile(payload: ProfileUpdate, user=Depends(current_user), db=Depends(get_db)):
+    user.name = payload.name
+    db.commit()
+    return profile(user)
+
+
 class Preferences(BaseModel):
     theme: Literal["light","dark","system"]
 

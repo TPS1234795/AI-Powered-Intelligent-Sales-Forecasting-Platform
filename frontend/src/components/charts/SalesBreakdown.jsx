@@ -1,6 +1,7 @@
 import { money, pct } from "../RevenueChart";
 import { axis, ChartCard, monthName, shortMoney } from "./ChartFrame";
 import TransactionScatter from "./TransactionScatter";
+import ChartTour from "./ChartTour";
 import MonthlyHeatmap from "./MonthlyHeatmap";
 
 const colorAt = index => `var(--sales-series-${index + 1})`;
@@ -71,14 +72,14 @@ export function RepresentativeChart({ rows, drill, demo }) {
   </ChartCard>;
 }
 
-export default function SalesBreakdown({ report, products, drill, onRecords, demo }) {
+export default function SalesBreakdown({ report, products, drill, onRecords, demo, touring, setTouring }) {
   const data = report.charts;
   if (!data) return null;
   if (!report.summary.lines) return <section className="sg-panel"><h2>Sales breakdown</h2>
     <p>No sales match this selection. Review your filters or import transaction history.</p>
     <button className="sg-text" onClick={onRecords}>Open sales records →</button></section>;
   const monthCount=data.months.length;
-  return <div className="sales-gallery">
+  return <ChartTour enabled={touring} onToggle={setTouring}>
     <ProductSales rows={report.products} products={products} drill={drill}/>
     <CategoryShare rows={data.categories} total={report.summary.revenue} negative={data.negative_category} drill={drill}/>
     <RepresentativeChart rows={report.reps} drill={drill} demo={demo}/>
@@ -89,5 +90,5 @@ export default function SalesBreakdown({ report, products, drill, onRecords, dem
       description={`Net sales across ${monthCount} recorded ${monthCount===1?"month":"months"}, ${monthName(data.months[0])} – ${monthName(data.months.at(-1))}.`}>
       <MonthlyHeatmap data={data}/>
     </ChartCard>
-  </div>;
+  </ChartTour>;
 }

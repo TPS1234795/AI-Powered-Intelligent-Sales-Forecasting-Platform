@@ -4,6 +4,7 @@ import ProductForm from "./ProductForm";
 import { Icon } from "./ui";
 import RevenueChart,{day,money,pct} from "./RevenueChart";
 import { ImportSales, SalesForm } from "./LedgerForms";
+import MotionHero from "./MotionHero";
 import RevenueCompass from "./RevenueCompass";
 import SalesBreakdown from "./charts/SalesBreakdown";
 
@@ -53,6 +54,7 @@ function Forecast({report,query,revision,full}) {
 
 export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
   const kpis=useRef(null);
+  const [touring,setTouring]=useState(false);
   const [filters,setFilters]=useState(filtersFromUrl),[revision,setRevision]=useState(0),[offset,setOffset]=useState(0);
   const [payload,setPayload]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[writing,setWriting]=useState(false);
   const [sort,setSort]=useState("revenue");
@@ -103,14 +105,14 @@ export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
     {error&&<div className="sg-error" role="alert">{error} <button onClick={refresh}>Retry</button></div>}
     {busy&&<p role="status">Loading report…</p>}
     {r&&<>
-      {page==="command"&&<><div className="sg-brief compass-brief"><div><span className="sg-kicker">Daily briefing</span><p>{r.summary.lines?`${money(r.summary.revenue)} in net sales across ${r.summary.lines} transaction lines.`:"Import your first sales file to start tracking revenue."} {r.tasks.length?`${r.tasks.length} follow-up${r.tasks.length===1?"":"s"} due for review.`:"No follow-ups due."}</p>
-        {r.products[0] && <button className="brief-driver" onClick={()=>drill("sku",r.products[0].name)}>Leading product · {c.products.find(p=>p.sku===r.products[0].name)?.name||r.products[0].name} · {money(r.products[0].revenue)} ↗</button>}</div><RevenueCompass/></div>
+      {page==="command"&&<><MotionHero className="sg-brief compass-brief"><div><span className="sg-kicker">Daily briefing</span><h2 className="brief-total reveal-mask"><span className="reveal-line"><span className="brief-paint">{money(r.summary.revenue)}</span></span></h2><p>{r.summary.lines?`Net sales across ${r.summary.lines} transaction lines.`:"Import your first sales file to start tracking revenue."} {r.tasks.length?`${r.tasks.length} follow-up${r.tasks.length===1?"":"s"} due for review.`:"No follow-ups due."}</p>
+        {r.products[0] && <button className="brief-driver" onClick={()=>drill("sku",r.products[0].name)}>Leading product · {c.products.find(p=>p.sku===r.products[0].name)?.name||r.products[0].name} · {money(r.products[0].revenue)} ↗</button>}</div></MotionHero><RevenueCompass/>
         <div className="sg-kpis" ref={kpis}><Kpi label="Net sales" value={money(r.summary.revenue)} detail={"Prior period · "+money(r.previous.revenue)} icon="chart"/>
         <Kpi label="Gross profit" value={money(r.summary.profit)} detail={r.summary.profit==null?"A transaction is missing unit cost.":"Gross margin · "+pct(r.summary.margin)} icon="spark"/>
         <Kpi label="Open pipeline" value={money(r.pipeline)} detail={"Weighted estimate · "+money(r.weighted_pipeline)} icon="radar"/>
         <Kpi label="Won deals" value={r.won} detail={`${r.converted} of ${r.cohort} leads converted · ${pct(r.cohort?r.converted/r.cohort:null)}`} icon="users"/></div>
         <div className="sg-kpi-scroll"><button aria-label="Previous metric" onClick={()=>kpis.current.scrollBy({left:-kpis.current.clientWidth*.75})}>← Previous</button><button aria-label="Next metric" onClick={()=>kpis.current.scrollBy({left:kpis.current.clientWidth*.75})}>Next metric →</button></div>
-        <SalesBreakdown demo={user.demo} report={r} products={c.products} drill={drill} onRecords={()=>onNavigate("records")} />
+        <SalesBreakdown touring={touring} setTouring={setTouring} demo={user.demo} report={r} products={c.products} drill={drill} onRecords={()=>onNavigate("records")} />
         <div className="sg-overview-grid"><Forecast report={r} query={query} revision={revision}/><section className="sg-panel sg-queue"><span className="sg-kicker">Next actions</span><h2>Follow-up queue</h2>
         {r.tasks.length?r.tasks.map(t=><article key={t.id}><small>Due {day(t.due)}</small><h3>{t.title}</h3><p>{t.evidence}</p>
         <button className="sg-text" onClick={()=>openLead(t.lead_id)}>Open lead</button><div className="sg-actions">{["complete","snooze","dismiss"].map(a=><button key={a} disabled={writing} onClick={()=>write("/workspace/tasks/"+t.id+"?action="+a)}>{a==="snooze"?"Snooze 7 days":a}</button>)}</div></article>):<p className="sg-empty">Meeting action items appear here when due.</p>}</section></div></>}

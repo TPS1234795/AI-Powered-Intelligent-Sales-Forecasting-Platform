@@ -133,7 +133,8 @@ def report(f: Filters=Depends(), db=Depends(get_db), charts: bool=False):
         "weighted_pipeline":sum((d.quantity*d.unit_price-d.discount)*d.win_probability for d in open_deals) if all(d.win_probability is not None for d in open_deals) else None,
         "cohort":len(leads),"converted":wins,"expected_conversions":expected,"open_cohort":len(open_cohort),"attention":attention,
         "deals":[dict(id=d.id,title=d.title,rep=d.rep,stage=d.stage,close=d.closed_on or d.expected_close,
-                      value=d.quantity*d.unit_price-d.discount,lead_id=l.lead_id,company=l.company_name,product=p.name) for d,l,p in deals],
+                      value=d.quantity*d.unit_price-d.discount,win_probability=d.win_probability,
+                      lead_id=l.lead_id,company=l.company_name,product=p.name) for d,l,p in deals],
         "tasks":list(db.scalars(select(FollowUp).where(FollowUp.status=="open",FollowUp.due<=datetime.now(timezone.utc).date()).order_by(FollowUp.due).limit(20)))}
 
 

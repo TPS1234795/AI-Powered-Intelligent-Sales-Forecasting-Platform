@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, with_loader_criteria
 
 from backend.accounts import LoginSession, Owned, User
 from backend.database import get_db
+from backend.services.hubspot_sessions import hubspot_sessions
 
 router = APIRouter(prefix="/api/auth", tags=["Accounts"])
 hasher = PasswordHasher()
@@ -85,6 +86,7 @@ def current_user(auth: HTTPAuthorizationCredentials = Depends(bearer), db: Sessi
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise forbidden()
     db.info["user"] = user
+    db.info["session_id"] = session.id
     return user
 
 
@@ -202,8 +204,12 @@ def refresh(request: Request, response: Response, db=Depends(get_db)):
 
 @router.post("/logout", dependencies=[Depends(check_browser)], status_code=204)
 def logout(request: Request, response: Response, db=Depends(get_db)):
-    db.execute(delete(LoginSession).where(LoginSession.refresh_hash == digest(request.cookies.get("sg_refresh", ""))))
+    session_id = db.scalar(delete(LoginSession).where(
+        LoginSession.refresh_hash == digest(request.cookies.get("sg_refresh", ""))
+    ).returning(LoginSession.id))
     db.commit()
+    if session_id:
+        hubspot_sessions.disconnect(session_id)
     response.delete_cookie("sg_refresh", path="/api/auth")
 
 
@@ -240,5 +246,9 @@ def password_change(payload: PasswordChange, user=Depends(current_user), db=Depe
     if not matches(user, payload.current_password):
         raise HTTPException(400, "Current password is incorrect.")
     user.password_hash = hasher.hash(payload.new_password)
-    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    session_ids = db.scalars(delete(LoginSession).where(
+        LoginSession.user_id == user.id
+    ).returning(LoginSession.id)).all()
     db.commit()
+    for session_id in session_ids:
+        hubspot_sessions.disconnect(session_id)

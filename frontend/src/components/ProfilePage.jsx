@@ -2,8 +2,9 @@ import { useState } from "react";
 import { request } from "../session";
 import { Icon, ThemeToggle } from "./ui";
 import "./profile.css";
+import Portrait from "./Portrait";
 
-export default function ProfilePage({user, initials, onProfileChange, theme, setTheme, voice, onVoiceChange, onSettings}) {
+export default function ProfilePage({user, onProfileChange, theme, setTheme, voice, onVoiceChange, onSettings}) {
   const [name, setName] = useState(user.name);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -34,9 +35,7 @@ export default function ProfilePage({user, initials, onProfileChange, theme, set
   return <div className="profile-page">
     <h1>My profile</h1>
     <header className="profile-identity">
-      <span aria-hidden="true" className={"profile-portrait"+(user.demo ? " demo-portrait" : "")}>
-        {user.demo ? null : initials}
-      </span>
+      <Portrait className="profile-portrait" name={user.name} demo={user.demo} owner/>
       <div>
         <h2>{user.name}</h2>
         <p>{user.email}</p>

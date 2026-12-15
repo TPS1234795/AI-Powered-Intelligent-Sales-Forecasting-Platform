@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Processing } from "./ui";
 import { request } from "../session";
 import { money } from "./RevenueChart";
 
@@ -30,6 +31,7 @@ export function ImportSales({onChange}) {
   return <section className="sg-panel"><div className="sg-split"><div><h2>Import sales</h2><p>Preview and validate up to 10,000 INR transaction lines per file.</p></div><div className="sg-actions"><a href="/templates/sales.csv" download>CSV template</a><a href="/templates/demo-history.csv" download>Demo history</a></div></div>
     <label className="sg-file">Historical sales CSV<input type="file" accept=".csv,text/csv" onChange={selectFile} disabled={busy}/></label>
     {file&&<details><summary>Map CSV columns</summary><div className="sg-fields">{columns.map(c=><label key={c}>{c}<select value={mapping[c]} onChange={e=>{setPreview(null);setMapping({...mapping,[c]:e.target.value});}}><option value="">Select a column</option>{headers.map(h=><option key={h}>{h}</option>)}</select></label>)}</div></details>}
+    {busy&&<Processing>Checking sales data…</Processing>}
     {file&&<button className="button secondary" disabled={busy} onClick={()=>upload(false)}>Preview import</button>}
     {preview&&<div aria-live="polite"><p>{preview.rows} valid lines · {preview.error_count} errors</p>
       {preview.errors.map((x,i)=><p key={i} className="sg-error">Row {x.row} · {x.reason}</p>)}

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import landscape from "../briefing-landscape.mp4";
 
-export default function MotionHero({as: Tag="div", className, children}) {
+export default function MotionHero({as: Tag="div", className, children, motion}) {
   const video = useRef(null);
 
   useEffect(() => {
@@ -10,7 +10,7 @@ export default function MotionHero({as: Tag="div", className, children}) {
     let visible = false;
 
     function syncPlayback() {
-      const play = visible && !document.hidden && !preference.matches;
+      const play = visible && !document.hidden && (motion ?? !preference.matches);
       film.closest(".motion-hero").classList.toggle("motion-active", play);
       if (play) {
         film.play().catch(() => {
@@ -34,7 +34,7 @@ export default function MotionHero({as: Tag="div", className, children}) {
       document.removeEventListener("visibilitychange", syncPlayback);
       film.pause();
     };
-  }, []);
+  }, [motion]);
 
   return <Tag className={className+" motion-hero"}>
     <div className="hero-film" aria-hidden="true">

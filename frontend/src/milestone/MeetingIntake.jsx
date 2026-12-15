@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { Icon } from "../components/ui";
+import { Icon, Processing } from "../components/ui";
 import { Modal, Notice, useResource } from "./WorkspaceUI";
 
 export default function MeetingIntake({ leads, initialLead, onClose, onSaved }) {
@@ -95,7 +95,7 @@ export default function MeetingIntake({ leads, initialLead, onClose, onSaved }) 
           <button className="m3-btn primary" disabled={!leadId || !title.trim() || text.trim().length<20}><Icon name="spark" size={16}/>Generate and save brief</button></div>
       </>}
     </fieldset></form>
-    {busy && <p role="status" className="m3-busy">{busy}</p>}
+    {busy && <p className="m3-busy"><Processing>{busy}</Processing></p>}
     {error && <Notice>{error}</Notice>}
   </Modal>;
 }

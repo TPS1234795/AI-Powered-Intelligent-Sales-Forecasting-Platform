@@ -33,6 +33,120 @@ def stop(child):
     child.wait(timeout=25)
 
 
+def check_entry(context, origin):
+    """Check the two panels of the mountain login without using a real microphone."""
+    page = context.new_page()
+    errors, auth_calls = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda req: auth_calls.append(req.url) if "/api/auth/" in req.url else None)
+    page.add_init_script("""(() => {
+      window.SpeechRecognition = window.webkitSpeechRecognition = undefined
+      if (!sessionStorage.getItem("mock-entry-speech")) return
+      window.starts = 0
+      window.SpeechRecognition = class {
+        start() { window.starts++; window.entrySpeech = this; this.onstart?.() }
+        abort() { window.entrySpeech = null }
+        stop() { this.abort() }
+      }
+    })()""")
+    entry = page.locator("#login-intro")
+    voice = entry.locator(".eg-voice")
+    video = page.locator(".sg-access .sg-cover video")
+    card = page.locator(".eg-card")
+    dots = page.locator(".eg-slides")
+    password = page.locator('input[name="password"]')
+
+    def check_scene(original):
+        assert page.locator(".sg-access .login-orb").count() == 0
+        page.locator(".sg-access canvas.login-stars").wait_for()
+        card.wait_for()
+        video.wait_for()
+        assert video.evaluate("(current, original) => current === original", original)
+
+    def check_card(title):
+        dots.get_by_role("button", name=title, exact=True, pressed=True).wait_for()
+        card.locator('.eg-face[data-depth="0"]').filter(has_text=title).wait_for()
+
+    def check_intro(original):
+        entry.get_by_role("heading", name="in focus").wait_for()
+        assert not password.is_visible()
+        check_scene(original)
+
+    def check_form(original):
+        page.get_by_role("heading", name="Welcome back", exact=True).wait_for()
+        assert not entry.is_visible()
+        assert page.get_by_label("Email address").is_editable()
+        assert password.is_editable() and password.input_value() == ""
+        check_scene(original)
+
+    try:
+        page.goto(origin)
+        original = video.element_handle()
+        check_intro(original)
+        night = "parseFloat(getComputedStyle(document.querySelector('.sg-access')).getPropertyValue('--night'))"
+        page.mouse.move(1, 120)
+        page.wait_for_function(f"() => {night} < 0.1")
+        page.mouse.move(page.viewport_size["width"] - 2, 120)
+        page.wait_for_function(f"() => {night} > 0.9")
+
+        check_card("Net sales")
+        card.click()
+        check_card("Open pipeline")
+        dots.get_by_role("button", name="Gross profit", exact=True).click()
+        check_card("Gross profit")
+        card.press("ArrowLeft")
+        check_card("Open pipeline")
+        card.press("ArrowRight")
+        check_card("Gross profit")
+
+        assert voice.is_disabled()
+        entry.locator(".eg-email").click()
+        check_form(original)
+        page.get_by_text("Sign in to your SalesGenie workspace.", exact=True).wait_for()
+        page.locator(".entry-back").click()
+        check_intro(original)
+        entry.locator(".eg-roles button").first.click()
+        check_form(original)
+        page.locator(".entry-back").click()
+        check_intro(original)
+
+        page.evaluate("sessionStorage.setItem('mock-entry-speech','1')")
+        page.reload()
+        original = video.element_handle()
+        check_intro(original)
+        assert page.evaluate("window.starts") == 0
+        voice.click()
+        check_form(original)
+        page.locator(".eg-hint").wait_for()
+        page.evaluate("window.entrySpeech.onerror({error:'not-allowed'})")
+        page.locator(".eg-hint").filter(has_text="Microphone access was blocked").wait_for()
+        check_form(original)
+        page.locator(".entry-back").click()
+        check_intro(original)
+
+        voice.click()
+        check_form(original)
+        page.locator(".entry-back").click()
+        check_intro(original)
+        assert page.evaluate("!window.entrySpeech")
+
+        voice.click()
+        check_form(original)
+        page.evaluate("""() => {
+          const result = Object.assign([{transcript:"Open manager workspace"}], {isFinal:true})
+          window.entrySpeech.onresult({resultIndex:0,results:[result]})
+        }""")
+        page.get_by_text("Manager sign-in").wait_for()
+        check_form(original)
+        assert page.evaluate("window.starts === 3 && !window.entrySpeech")
+        assert not page.evaluate("localStorage.getItem('sg-signed-in')")
+        assert not auth_calls, auth_calls
+        assert not errors, errors
+        print("Verified mountain login, sky changes, sample cards, email fallback and voice entry.", flush=True)
+    finally:
+        page.close()
+
+
 def check_profile(page, origin):
     page.get_by_role("link",name="My profile").click()
     page.get_by_role("heading",name="My profile").wait_for()
@@ -47,6 +161,175 @@ def check_profile(page, origin):
         assert name.input_value()==value
     page.goto(origin+"/command")
     page.locator(".sales-gallery").wait_for()
+
+
+def check_workspace_upgrades(page, origin):
+    """All writes run against the temporary, seeded database in main()."""
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    page.locator(".top-avatar img").wait_for()
+    page.locator(".sg-topics").get_by_text("Team", exact=True).click()
+    page.locator(".sg-highlight .sg-person-image").first.wait_for()
+    page.locator(".sg-topics").get_by_text("Products", exact=True).click()
+    page.locator(".sg-highlight").filter(has_text="Atlas analytics").wait_for()
+    button("Compare profit").click()
+    page.locator(".sg-profit-bar").first.wait_for()
+    button("Focus Sales by product").click()
+    page.locator("dialog[open] .sg-profit-bar").first.wait_for()
+    page.keyboard.press("Escape")
+    page.locator("dialog[open]").wait_for(state="hidden")
+    page.keyboard.press("Control+k")
+    page.locator("[cmdk-input]").fill("ATLAS")
+    page.locator("[cmdk-item]").filter(has_text="Atlas analytics").click()
+    page.wait_for_url("**/records?sku=ATLAS")
+    page.locator(".sg-filters summary").click()
+    button("Reset filters").click()
+    page.locator(".sg-deal-board [data-pipe-id='2']").wait_for()
+    writes = []
+    def capture(request):
+        if request.method in ("PUT", "PATCH", "POST") and "/api/workspace/deals" in request.url:
+            writes.append(request.url)
+    page.on("request", capture)
+    button("Simulator").click()
+    page.get_by_label("Deal to simulate").select_option("1")
+    page.locator(".sim-results").filter(has_text="Current weight 40%").wait_for()
+    page.get_by_label("Deal to simulate").select_option("sample")
+    page.get_by_label("Example amount (INR)").fill("80000")
+    page.locator(".sim-presets button").nth(1).click()
+    assert page.locator(".sim-results output").inner_text() == "₹48,000"
+    assert not writes, writes
+    button("Pipeline").click()
+    first_deal = page.locator(".sg-deal-board [data-pipe-id='1']")
+    first_deal.evaluate("card=>card.scrollIntoView({block:'center',behavior:'instant'})")
+    first_deal.locator(".pipe-card-heading").drag_to(page.locator(".sg-deal-board [data-stage='Won'] header"))
+    page.locator("[data-stage='Won'] [data-pipe-id='1']").wait_for()
+    page.reload()
+    page.locator("[data-stage='Won'] [data-pipe-id='1']").wait_for()
+    first_deal.locator("select").select_option("Open")
+    page.locator("[data-stage='Open'] [data-pipe-id='1']").wait_for()
+    assert len(writes) == 2, writes
+    page.remove_listener("request",capture)
+    button("Table").click()
+    page.locator(".sg-deal-board table").wait_for()
+    page.goto(origin+"/leads")
+    lead = page.locator(".sg-pipeline [data-pipe-id='1'] select")
+    original = lead.input_value()
+    next_stage = "Proposal" if original != "Proposal" else "Qualified"
+    lead.select_option(next_stage)
+    page.locator(f"[data-stage='{next_stage}'] [data-pipe-id='1']").wait_for()
+    page.reload()
+    page.locator(f"[data-stage='{next_stage}'] [data-pipe-id='1']").wait_for()
+    lead.select_option(original)
+    page.locator(f"[data-stage='{original}'] [data-pipe-id='1']").wait_for()
+    button("Table").click()
+    page.locator(".lead-table").wait_for()
+    page.goto(origin+"/command")
+    page.locator(".sales-gallery").wait_for()
+    print("Briefing, chart focus, search, simulation and saved pipeline moves passed.",flush=True)
+
+
+def check_access_and_crm(page, origin):
+    """Simulate browser recognition and HubSpot, with no microphone or external traffic."""
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    def say(text):
+        page.evaluate("text=>window.fakeSpeech.onresult({results:[[{transcript:text}]]})", text)
+
+    button("Text size").click()
+    button("Decrease text size").click()
+    assert page.locator("html").get_attribute("data-text-size") == "90"
+    page.reload()
+    page.locator("html[data-text-size='90'] .sg-voice-trigger").wait_for()
+    page.evaluate("""() => {
+      window.SpeechRecognition = class {
+        start() { window.fakeSpeech = this; this.onstart(); }
+        abort() { window.fakeSpeech = null; }
+      }
+    }""")
+    button("Voice access").click()
+    assert page.evaluate("!window.fakeSpeech")
+    button("Start listening").click()
+    button("Stop listening").wait_for()
+    say("Larger text")
+    page.locator("html[data-text-size='100']").wait_for()
+    say("Open leads")
+    page.wait_for_url("**/leads")
+    page.locator(".leads-page").wait_for()
+    say("Search for Atlas")
+    search = page.locator("[cmdk-input]")
+    search.wait_for()
+    assert search.input_value() == "Atlas"
+    assert page.evaluate("!window.fakeSpeech")
+    button("Close search").click()
+    page.evaluate("window.SpeechRecognition=window.webkitSpeechRecognition=undefined")
+    button("Voice access").click()
+    page.get_by_label("Type a command").fill("Open CRM integrations")
+    button("Run command").click()
+    page.wait_for_url("**/crm")
+    print("Verified text size, simulated speech, voice search and keyboard fallback", flush=True)
+
+    connected = False
+    submitted = []
+    sample = [{"external_id":str(i), "company_name":"Test "+str(i)} for i in range(1,4)]
+    def crm(route):
+        nonlocal connected
+        req = route.request
+        path = req.url.split("/integrations/crm/")[1]
+        if path == "capabilities":
+            route.fulfill(json={"hubspot_configured":False,"hubspot_personal_connected":connected})
+        elif path == "hubspot/session" and req.method == "POST":
+            assert req.post_data_json == {"access_token":"browser-fixture"}
+            connected = True
+            route.fulfill(json={"connected":True})
+        elif path == "hubspot/session" and req.method == "DELETE":
+            connected = False
+            route.fulfill(status=204)
+        elif path.startswith("hubspot/session/contacts"):
+            assert connected
+            last = path.endswith("after=2")
+            route.fulfill(json={"records":sample[2:] if last else sample[:2],"skipped":0,"next":None if last else "2"})
+        elif path == "hubspot/sync":
+            submitted.extend(req.post_data_json["records"])
+            route.fulfill(json={"records_created":1, "records_updated":0})
+        elif path.startswith("hubspot/"):
+            route.abort()
+        else:
+            route.continue_()
+
+    pattern = "**/api/integrations/crm/**"
+    page.route(pattern, crm)
+    try:
+        page.reload()
+        button("Connect HubSpot").click()
+        page.get_by_label("HubSpot access token").fill("browser-fixture")
+        button("Verify connection").click()
+        button("Preview contacts").click()
+        page.locator(".sg-review-list input").first.uncheck()
+        assert not submitted
+        assert not page.evaluate("JSON.stringify([localStorage, sessionStorage]).includes('browser-fixture')")
+        button("Sync 1 contact").click()
+        page.get_by_text("Sync complete", exact=True).wait_for()
+        assert submitted == [sample[1]]
+        button("Preview next page").click()
+        page.locator(".sg-review-list").get_by_text("Test 3", exact=True).wait_for()
+        button("Cancel").click()
+        button("Disconnect").click()
+        button("Connect HubSpot").wait_for()
+        assert not connected
+    finally:
+        page.unroute(pattern, crm)
+    print("Verified mocked HubSpot connection, selected sync, pagination and disconnect", flush=True)
+    page.goto(origin+"/command")
+    page.locator(".sales-gallery").wait_for()
+    switch = page.get_by_role("group", name="Group net sales by")
+    for label in ("Product","Representative","Category"):
+        switch.get_by_role("button",name=label,exact=True).click()
+        page.get_by_role("heading",name="Sales mix by "+label.lower(),exact=True).wait_for()
+    print("Verified all three sales mix dimensions", flush=True)
+    page.goto(origin+"/command")
+    page.get_by_role("heading",name="Net sales outlook").wait_for()
 
 
 def check_charts(page, origin):
@@ -131,20 +414,29 @@ def main():
             with sync_playwright() as pw:
                 browser=pw.chromium.launch(executable_path=os.getenv("CHROME_PATH") or None,headless=True)
                 context=browser.new_context(viewport={"width":1440,"height":950},reduced_motion="reduce")
+                check_entry(context, origin)
                 page=context.new_page()
                 errors=[]
                 page.on("pageerror",lambda e:errors.append(str(e)))
-                page.set_default_timeout(15000)
+                page.set_default_timeout(30000)
                 page.on("response",lambda r:errors.append(f"{r.status} {r.url}") if r.status>=400 and "/api/" in r.url else None)
                 page.goto(origin)
+                page.locator("#login-intro").wait_for()
                 page.keyboard.press("Tab")
                 assert page.evaluate("document.activeElement.tagName")=="BUTTON"
+                page.locator("#login-intro .eg-email").click()
                 page.get_by_label("Email address").fill("demo@salesgenie.example")
                 page.locator('input[name="password"]').fill("SalesGenie-Demo-2026")
                 page.get_by_role("button",name="Sign in",exact=True).click()
                 page.get_by_role("heading",name="Net sales outlook").wait_for()
                 page.get_by_text("182 transaction lines.",exact=False).first.wait_for()
                 check_profile(page,origin)
+                check_access_and_crm(page,origin)
+                check_workspace_upgrades(page,origin)
+                if "--upgrades-only" in sys.argv:
+                    assert not errors,errors
+                    browser.close()
+                    return
                 if os.getenv("SG_SCREENSHOTS"):
                     out=Path(os.environ["SG_SCREENSHOTS"]);out.mkdir(parents=True,exist_ok=True)
                     page.screenshot(path=str(out/"dashboard.png"))
@@ -225,7 +517,7 @@ def main():
                 page.get_by_text("Page not found",exact=True).wait_for()
                 page.get_by_role("button",name="Open user menu").click()
                 page.get_by_role("button",name="Sign out",exact=True).click()
-                page.get_by_role("heading",name="Welcome back").wait_for()
+                page.locator("#login-intro .eg-email").wait_for()
                 assert not errors,errors
                 browser.close()
                 print("Browser journey, restart, responsive routes and logout passed.",flush=True)

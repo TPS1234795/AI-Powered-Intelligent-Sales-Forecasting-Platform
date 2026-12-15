@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { Icon } from "../components/ui";
+import { Icon, Processing } from "../components/ui";
 import MeetingIntake from "./MeetingIntake";
 import { dateLabel, Notice, SoundContours, useResource } from "./WorkspaceUI";
 
@@ -47,7 +47,7 @@ function Brief({ item, lead, sample, onDraft, onOpenLead }) {
         <Icon name="list" size={17}/><div><strong>{textItem(t)}</strong><small>{t?.owner || "Unassigned"} · {t?.due_date || "No due date"}</small></div></li>)}</ol> :
         <p className="m3-help">No action items were extracted from this meeting.</p>}</>}
     </div>
-    {!sample && lead && <button className="m3-btn" disabled={busy} onClick={draft}><Icon name="mail" size={16}/>{busy?"Preparing draft…":"Draft follow-up"}</button>}
+    {!sample && lead && <button className="m3-btn" disabled={busy} onClick={draft}><Icon name="mail" size={16}/>{busy?<Processing>Preparing draft…</Processing>:"Draft follow-up"}</button>}
     {error && <Notice>{error}</Notice>}
   </article>;
 }

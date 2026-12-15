@@ -2,7 +2,24 @@
 
 Allow about six minutes. Use the explicitly seeded development workspace. Its invoices, names and targets are fixtures.
 
+## Before signing in
+
+Move the pointer from the left edge toward the sign-in form to turn morning into a starry night. Move back, tilt the floating cards and click the top card to change the sample metric. From **Your sales, in focus.**, choose **Try voice entry** to open the **Welcome back** form. Allow microphone access and say “Open my workspace” to focus the email field. Use **Back** and select **Sign in with email** to show how the panel changes while the landscape keeps playing. Sign in with the development demo account. The authenticated account determines the role.
+
+## One-minute interactive preview
+
+1. Open **Command Center** and select **Team** in the daily briefing. Check the leading representative, then switch to **Products** to see the highest-selling product.
+2. In **Sales by product** choose **Compare profit**, then the expand icon. Highlight a bar and press Escape. The chart tour and record links remain available.
+3. Press **Ctrl+K** or **Cmd+K**, type “Sales records” and open it. Under **Deals**, choose **Simulator → Custom scenario** and enter ₹80,000. Switch between Qualified and Proposal. At 30% and 60%, the weighted values are ₹24,000 and ₹48,000. No deal is changed.
+4. Return to **Pipeline**. Dragging a card between stages saves an actual change. Use a disposable demo deal for this step. On a phone use the stage selector.
+
+## Full walkthrough
+
 On the sign-in screen, use **Speak my welcome greeting** to control the spoken welcome. After sign-in the greeting uses the local time and account name. **Listen** replays it in browsers with speech support.
+
+For an accessibility demo, use **Aa** to increase text size. Select the microphone and choose **Start listening**. Say “Show charts” and “Stop listening”, then change **Category** to **Product** or **Representative** on the sales mix chart. Show how the shapes and colors in the scatter identify products. Use **Type a command** if microphone access is unavailable. Reset the text size when finished.
+
+For live CRM, use a HubSpot test portal. Open **CRM integrations → Connect HubSpot**, verify read access, select **Preview contacts**, leave one test contact checked and confirm the sync. Check the sync receipt, find the new lead and disconnect. Keep the token off screen. See the [setup instructions](../README.md#hubspot-contact-sync).
 
 Open **My profile** from the sign-in greeting, the avatar menu or **More** on mobile. The display name is saved to the signed-in account. Appearance and voice controls are also available here.
 

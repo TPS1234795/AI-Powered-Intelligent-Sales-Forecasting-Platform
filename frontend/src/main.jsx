@@ -10,10 +10,14 @@ import "./milestone/phone.css";
 
 import "./sales.css";
 import "./charts.css";
+import "./workspace-upgrade.css";
+import "./components/workspace-dialogs.css";
+import { TextSizeProvider } from "./components/Accessibility";
+import "./accessibility.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <App />
+    <TextSizeProvider><App /></TextSizeProvider>
     <WorkspaceMotion />
   </React.StrictMode>
 );

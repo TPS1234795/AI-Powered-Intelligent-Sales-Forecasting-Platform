@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const chapters=["Products","Category mix","Representatives","Sales and profit","Monthly sales"];
+const chapters=["Products","Sales mix","Representatives","Sales and profit","Monthly sales"];
 const motion=()=>matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth";
 
 export default function ChartTour({enabled,onToggle,children}) {

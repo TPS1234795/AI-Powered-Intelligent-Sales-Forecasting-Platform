@@ -1,8 +1,56 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 const cards = ".sg-panel, .card, .m3-panel, .m3-cover";
 
+function currentLight(){
+  const hour = new Date().getHours();
+  return hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+}
+
+export function useDaypart() {
+  const [part,setPart] = useState(currentLight);
+  useEffect(()=>{
+    const update = ()=>setPart(currentLight());
+    const clock = window.setInterval(update,60000);
+    document.addEventListener("visibilitychange",update);
+    return ()=>{
+      clearInterval(clock);
+      document.removeEventListener("visibilitychange",update);
+    };
+  },[]);
+  return part;
+}
+
 export default function WorkspaceMotion() {
+  const light=useDaypart();
+  useEffect(()=>{document.documentElement.dataset.daypart=light;},[light]);
+
+  useEffect(()=>{
+    const enabled=matchMedia("(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine)");
+    let button=null;
+    function reset(){
+      button?.style.removeProperty("translate");
+      button=null;
+    }
+    function move(e) {
+      const next=e.target.closest?.("[data-magnet]:enabled");
+      if (next!==button) reset();
+      if(!next || !enabled.matches)return;
+      button=next;
+      const r=button.getBoundingClientRect();
+      const dx=(e.clientX-r.left)/r.width-.5, dy=(e.clientY-r.top)/r.height-.5;
+      button.style.translate=(dx*6)+"px "+(dy*5)+"px";
+    }
+    document.addEventListener("pointermove",move,{passive:true});
+    document.addEventListener("pointerout",reset);
+    enabled.addEventListener("change",reset);
+    return ()=>{
+      reset();
+      document.removeEventListener("pointermove",move);
+      document.removeEventListener("pointerout",reset);
+      enabled.removeEventListener("change",reset);
+    };
+  },[]);
   useEffect(() => {
     const root = document.getElementById("root");
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");

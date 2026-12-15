@@ -5,11 +5,8 @@ from pathlib import Path
 import httpx
 from fastapi import HTTPException
 
-from backend.schemas_m3 import CRMLeadPayload
-
 AUDIO_LIMIT = 24 * 1024 * 1024
 FORMATS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4", ".flac"}
-CONTACTS_URL = "https://api.hubapi.com/crm/v3/objects/contacts"
 
 
 def provider_key(name, message):
@@ -51,38 +48,3 @@ async def transcribe(file):
         return {"transcript": transcript.strip()}
     except (httpx.RequestError, ValueError) as exc:
         raise HTTPException(502, "The transcription service is unavailable. Your recording can be retried.") from exc
-
-
-async def hubspot_page(after=None, external_id=None):
-    key = provider_key("HUBSPOT_ACCESS_TOKEN", "Ask your workspace administrator to configure the HubSpot connection.")
-    params = {"properties": "firstname,lastname,email,phone,company,website", "limit": 100}
-    url = CONTACTS_URL
-    if external_id:
-        if not external_id.isdecimal():
-            raise HTTPException(422, "Choose a valid HubSpot record ID.")
-        url += "/" + external_id
-        del params["limit"]
-    elif after:
-        params["after"] = after
-    try:
-        async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.get(url, headers={"Authorization": f"Bearer {key}"}, params=params)
-        check_provider(response, "HubSpot")
-        data = response.json()
-        rows = [data] if external_id else data.get("results", [])
-        records = []
-        skipped = 0
-        for row in rows:
-            props = row.get("properties", {})
-            company = (props.get("company") or "").strip()
-            if not company:
-                skipped += 1
-                continue
-            name = " ".join(filter(None, (props.get("firstname"), props.get("lastname"))))
-            records.append(CRMLeadPayload(
-                company_name=company, external_id=str(row["id"]), contact_name=name or None,
-                email=props.get("email"), phone=props.get("phone"), website=props.get("website")
-            ))
-        return {"records": records, "skipped": skipped, "next": data.get("paging", {}).get("next", {}).get("after")}
-    except (httpx.RequestError, ValueError, KeyError) as exc:
-        raise HTTPException(502, "Could not read contacts from HubSpot. Try again.") from exc

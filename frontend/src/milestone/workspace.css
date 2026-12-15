@@ -99,7 +99,7 @@
 .m3-tasks li:first-child { border:0; }
 .m3-providers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
 .m3-provider { grid-template-rows:auto auto 1fr auto; }
-.m3-provider-mark { height:42px; width:42px; font:700 22px var(--font-workspace); }
+.m3-provider-mark { height:42px; width:42px; font:700 1.375rem var(--font-workspace); }
 .m3-provider-mark.hubspot { color:#9a3c17; background:#ffe6d6; }
 .m3-provider-mark.salesforce { color:#155481; background:#def1ff; }
 .m3-provider-mark.zoho { color:#745934; background:#f5ead4; }

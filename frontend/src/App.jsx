@@ -25,6 +25,10 @@ import Meetings from "./milestone/Meetings";
 import Integrations from "./milestone/Integrations";
 import SalesGenieLogo from "./components/SalesGenieLogo";
 import SalesDesk from "./components/SalesDesk";
+import Portrait from "./components/Portrait";
+import { SizeButton, useTextSize } from "./components/Accessibility";
+import VoiceAccess from "./components/VoiceAccess";
+import WorkspaceSearch from "./components/WorkspaceSearch";
 import { AccountSettings } from "./components/Account";
 import { signOut } from "./session";
 import PhoneView from "./milestone/PhoneView";
@@ -37,12 +41,12 @@ const NAV = [
   { id:"command",label:"Command Center",icon:"grid" },
   { id:"forecast",label:"Sales forecasting",icon:"chart" },
   { id:"records",label:"Sales records",icon:"file" },
-  { id:"performance",label:"Team performance",icon:"list" },
+  { id:"performance",label:"Team performance",icon:"team" },
   { id:"leads",label:"Leads",icon:"users" },
   { id:"outreach",label:"Outreach Studio",icon:"mail" },
   { id:"meetings",label:"Conversations",icon:"wave" },
   { id:"radar",label:"Opportunity Radar",icon:"radar" },
-  { id:"analytics",label:"Engagement",icon:"chart" },
+  { id:"analytics",label:"Engagement",icon:"pie" },
   { id:"crm",label:"CRM integrations",icon:"plug" },
   { id:"settings",label:"Settings",icon:"settings" },
 ];
@@ -58,8 +62,19 @@ function route() {
 
 export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceChange}) {
   const [page, updatePage] = useState(route);
-  const initials=user.name.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase();
-  const avatar=user.demo ? <span className="demo-portrait" aria-hidden="true"/> : initials;
+  useEffect(()=>{
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Animating opacity leaves the floating orb in viewport coordinates.
+    const animation=document.querySelector(".page-content")?.animate?.(
+      [{opacity:.4},{opacity:1}],{duration:270,easing:"ease-out"}
+    );
+    return ()=>animation?.cancel();
+  },[page]);
+  const {adjust} = useTextSize();
+  const [searchTerm,setSearchTerm] = useState("");
+  const [searchOpen,setSearchOpen]=useState(false);
+  const [recordSearch,setRecordSearch]=useState(0);
+  const avatar=<Portrait name={user.name} demo={user.demo} owner/>;
   function setPage(next, id) {
     const path=next==="workspace"?"leads/"+(id||selectedId):next;
     if(location.pathname!=="/"+path) history.pushState(null,"","/"+path+location.search);
@@ -94,7 +109,7 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
   // Search and filters
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
-  const [search, setSearch] = useState("");
+
 
   // UI states
   const [loading, setLoading] = useState(true);
@@ -189,10 +204,28 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
     setPage("workspace",lead.lead_id);
   };
 
-  function submitSearch(e) {
-    e.preventDefault();
-    setQuery(search);
-    setPage("leads");
+  function showSearch(term=""){
+    setSearchTerm(typeof term==="string" ? term : "");
+    setMenu("");setMore(false);setSearchOpen(true);
+  }
+
+  useEffect(()=>{
+    const shortcut = event=>{
+      if((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==="k"){
+        event.preventDefault();
+        if(!event.repeat && !document.querySelector('dialog[open], [role="dialog"]')) showSearch();
+      }
+    };
+    window.addEventListener("keydown",shortcut);
+    return ()=>window.removeEventListener("keydown",shortcut);
+  },[]);
+
+  function searchRecords(field,value){
+    const params=new URLSearchParams({[field]:value});
+    if(new URLSearchParams(location.search).has("phone-preview"))params.set("phone-preview","1");
+    history.pushState(null,"","/records?"+params);
+    setRecordSearch(n=>n+1);
+    setPage("records");
   }
 
   // =====================================================
@@ -351,7 +384,7 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
                 : "Collapse navigation"
             }
           >
-            <Icon name="chevron" size={15} />
+            <Icon name={collapsed?"expand":"collapse"} size={15} />
           </button>
         </div>
 
@@ -447,22 +480,17 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
 
           <div className="top-actions">
 
-            <form
-              className="global-search"
-              onSubmit={submitSearch}
-            >
+            <button className="global-search" onClick={showSearch} aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k">
               <Icon name="search" size={16} />
+              <span>Search workspace</span>
+              <kbd>{/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ K":"Ctrl K"}</kbd>
+            </button>
 
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search leads, companies…"
-                aria-label="Search leads"
-              />
-
-              <kbd>↵</kbd>
-            </form>
-
+            <SizeButton onOpen={()=>{setMenu("");setMore(false);}}/>
+            <VoiceAccess
+              onOpen={()=>{setMenu("");setMore(false);}}
+              onNavigate={id=>{setMeetingLead(null);setPage(id);}}
+              onTheme={setTheme} onTextSize={adjust} onSearch={showSearch}/>
             <ThemeToggle
               theme={theme}
               onChange={setTheme}
@@ -574,7 +602,7 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
         <div className="page-content">
 
           {page === "profile" ? (
-            <ProfilePage user={user} initials={initials} onProfileChange={onProfileChange}
+            <ProfilePage user={user} onProfileChange={onProfileChange}
               theme={theme} setTheme={setTheme} voice={voice} onVoiceChange={onVoiceChange}
               onSettings={()=>setPage("settings")}/>
           ) : page === "meetings" ? (
@@ -582,8 +610,8 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
               onDraft={lead=>{setSelectedId(lead.lead_id);setPendingSignal(null);setPage("outreach");notify("Meeting follow-up opened in Outreach Studio");}}
               onCRM={()=>setPage("crm")}/>
           ) : page === "crm" ? (
-            <Integrations onRefresh={refresh} stages={stages} requested={crmRequest} clearRequest={()=>setCrmRequest(null)}/>
-          ) : ["command","forecast","records","performance"].includes(page) ? <SalesDesk page={page} user={user} leads={leads} onNavigate={setPage} onLead={openLead}/> : loading && leads.length === 0 ? (
+            <Integrations user={user} onRefresh={refresh} stages={stages} requested={crmRequest} clearRequest={()=>setCrmRequest(null)}/>
+          ) : ["command","forecast","records","performance"].includes(page) ? <SalesDesk key={recordSearch} page={page} user={user} leads={leads} onNavigate={setPage} onLead={openLead}/> : loading && leads.length === 0 ? (
             <Skeleton rows={8} />
           ) : loadError && leads.length === 0 ? (
             <ErrorState
@@ -595,6 +623,7 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
               {/* LEADS */}
               {page === "leads" && (
                 <LeadsPage
+                  onLeadSaved={refresh}
                   leads={leads}
                   stages={stages}
                   loading={loading}
@@ -719,7 +748,12 @@ export default function App({user,theme,setTheme,onProfileChange,voice,onVoiceCh
         </footer>
       </main>
 
-      {more && <nav className="m3-more" aria-label="More workspace pages">{NAV.filter(n=>!["command","leads","outreach","meetings"].includes(n.id)).map(n=>
+      {searchOpen && <WorkspaceSearch initialQuery={searchTerm} pages={NAV} leads={leads} onClose={()=>setSearchOpen(false)}
+        onPage={id=>{setMeetingLead(null);setPage(id);}} onLead={openLead}
+        onLeads={value=>{setStatus("");setQuery(value);setPage("leads");}} onRecord={searchRecords}/>}
+      {more && <nav className="m3-more" aria-label="More workspace pages">
+        <button onClick={showSearch}><Icon name="search"/>Search workspace</button>
+        {NAV.filter(n=>!["command","leads","outreach","meetings"].includes(n.id)).map(n=>
         <button key={n.id} onClick={()=>setPage(n.id)}><Icon name={n.icon}/>{n.label}</button>)}
         <button onClick={()=>setPage("profile")}><Icon name="users"/>My profile</button></nav>}
       <nav className="m3-mobile-nav" aria-label="Mobile navigation">

@@ -69,7 +69,7 @@
 .rep-track {display:block;position:relative;background:var(--surface-2);border-radius:4px;overflow:hidden;height:12px}
 .rep-track i {position:absolute;height:100%;border-radius:4px}
 .scatter-body {width:100%;min-width:0}.scatter-body svg {width:100%;display:block;height:auto}
-.scatter-body text,.sg-chart svg text {font-family:inherit;fill:var(--muted);font-size:13px}
+.scatter-body text,.sg-chart svg text {font-family:inherit;fill:var(--muted);font-size:0.8125rem}
 .plot-grid {stroke:var(--line);stroke-dasharray:3 4}.plot-zero {stroke:var(--muted);stroke-opacity:.5}
 .scatter-point {fill:var(--sales-series-2);fill-opacity:.65;cursor:pointer}.scatter-point:hover {fill:var(--blue);fill-opacity:1}
 .scatter-selected {fill:none;stroke:var(--blue);stroke-width:2;pointer-events:none}
@@ -242,10 +242,10 @@
   background:linear-gradient(145deg,#218575,#105546 75%);box-shadow:inset 0 1px 1px #ffffff45,0 3px 8px #103f301a;
 }
 .genie-mark svg {display:block;width:100%;height:100%}
-.genie-name {font-size:24px;line-height:1.1;font-weight:800;letter-spacing:-.065em;white-space:nowrap}
+.genie-name {font-size:1.5rem;line-height:1.1;font-weight:800;letter-spacing:-.065em;white-space:nowrap}
 .genie-name span {color:var(--blue)}
 .sg-wordmark .genie-mark {width:clamp(46px,4.5vw,64px);border:1px solid #f0ffe680}
-.sg-wordmark .genie-name {font-size:clamp(30px,3.1vw,46px);color:#fff}
+.sg-wordmark .genie-name {font-size:clamp(1.875rem,3.1vw,2.875rem);color:#fff}
 .sg-wordmark .genie-name span {color:#def6af}
 .app-shell.is-collapsed .sidebar .genie-name {display:none}
 .app-shell.is-collapsed .brand-row {height:auto;flex-direction:column;gap:10px}
@@ -257,7 +257,6 @@
   border-radius:50%;background:var(--blue-soft);color:var(--blue);box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--line);
 }
 .app-shell .profile-button .avatar {width:34px;height:34px}
-:is(.top-avatar,.avatar) .demo-portrait {width:100%;height:100%;border-radius:inherit}
 .app-shell .top-avatar:hover {box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--blue)}
 @media(min-width:601px) {
   .app-shell .topbar {gap:12px}
@@ -273,12 +272,12 @@
 }
 @media(max-width:780px) {
   .mobile-brand .genie-mark {width:36px}
-  .mobile-brand .genie-name {font-size:19px}
+  .mobile-brand .genie-name {font-size:1.1875rem}
   .app-shell .top-actions .top-avatar {width:34px;height:34px}
   .app-shell .top-actions {gap:7px}
 }
 @media(max-width:460px) {
-  .mobile-brand .genie-name {font-size:17px}
+  .mobile-brand .genie-name {font-size:1.0625rem}
   .app-shell .top-actions {gap:5px}
 }
 @media(max-width:379px) {

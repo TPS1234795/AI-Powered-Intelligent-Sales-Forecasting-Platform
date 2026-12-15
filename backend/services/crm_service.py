@@ -1,5 +1,6 @@
 
 from datetime import datetime
+from sqlalchemy import func
 from backend import models
 
 SUPPORTED_CRM = {
@@ -33,31 +34,46 @@ def sync_contacts(db, platform: str, records: list) -> dict:
         if external_id in seen:
             raise ValueError(f"Duplicate CRM identifier: {external_id}")
         seen.add(external_id)
-        status = data.get("lead_status") or "New"
+        status = data.get("lead_status")
 
-        if status not in models.STAGES:
+        if status and status not in models.STAGES:
             raise ValueError(f"Unknown lead stage for {external_id}.")
 
-        mapping = (
-            db.query(models.CRMContactMapping)
-            .filter_by(
-                crm_platform=platform,
-                external_id=external_id
-            )
-            .first()
+        mappings = db.query(models.CRMContactMapping).filter_by(
+            crm_platform=platform,
+            external_id=external_id
         )
+        leads = db.query(models.Lead)
+        # A manager can view other representatives' records. A personal HubSpot
+        # contact ID is only meaningful among the importing user's mappings.
+        user = db.info.get("user")
+        if platform == "hubspot" and user:
+            mappings = mappings.filter_by(owner_id=user.id)
+            leads = leads.filter_by(owner_id=user.id)
+        mapping = mappings.first()
 
         lead = (
             db.get(models.Lead, mapping.lead_id)
             if mapping else None
         )
 
-        if lead is None:
+        email = (data.get("email") or "").strip()
+        if platform == "hubspot" and lead and lead.email and email:
+            current_email = lead.email.strip()
+            if current_email and current_email.casefold() != email.casefold():
+                raise ValueError(
+                    f"HubSpot ID {external_id} is linked to a different email. "
+                    "Check the HubSpot account or verify and edit the lead's email before syncing again."
+                )
 
-            if data.get("email"):
-                lead = db.query(models.Lead).filter(
-                    models.Lead.email == data["email"]
-                ).first()
+        if lead is None:
+            if email:
+                matches = leads.filter(
+                    func.lower(func.trim(models.Lead.email)) == email.lower()
+                ).limit(2).all()
+                if len(matches) > 1:
+                    raise ValueError(f"Several leads match the email for {external_id}. Resolve duplicates first.")
+                lead = matches[0] if matches else None
 
             if lead:
                 updated += 1
@@ -84,9 +100,13 @@ def sync_contacts(db, platform: str, records: list) -> dict:
         ]
 
         for key in fields:
-            if key in data and data[key] is not None:
-                setattr(lead, key, data[key])
+            if key == "company_name" and lead.lead_id and data.get("company_name_inferred"):
+                continue
+            value = data.get(key)
+            if value and value.strip():
+                setattr(lead, key, value.strip())
 
+        status = status or lead.lead_status or "New"
         if lead.lead_status != status:
             lead.outcome_date = datetime.utcnow().date() if status in ("Closed Won","Closed Lost") else None
         if lead.lead_id is None and status not in ("Closed Won","Closed Lost"):

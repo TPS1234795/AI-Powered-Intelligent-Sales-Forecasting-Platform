@@ -5,8 +5,13 @@ export const api = {
   capabilities: () => request("/integrations/crm/capabilities"),
   crmLogs: () => request("/integrations/crm/logs"),
   crmMappings: () => request("/integrations/crm/mappings"),
-  hubspotContacts: (params = {}) =>
-    request("/integrations/crm/hubspot/contacts?" + new URLSearchParams(params)),
+  hubspotStatus: () => request("/integrations/crm/hubspot/status", {cache:"no-store"}),
+  connectHubspot: access_token => request("/integrations/crm/hubspot/session", {
+    method:"POST", body:JSON.stringify({access_token}), cache:"no-store",
+  }),
+  disconnectHubspot: () => request("/integrations/crm/hubspot/session", {method:"DELETE", cache:"no-store"}),
+  hubspotContacts: (params = {}, personal = false) =>
+    request("/integrations/crm/hubspot/" + (personal ? "session/" : "") + "contacts?" + new URLSearchParams(params), {cache:"no-store"}),
   syncContacts: (platform, records) =>
     request(`/integrations/crm/${platform}/sync`, {
       method: "POST", body: JSON.stringify({ records }),

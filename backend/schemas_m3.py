@@ -24,8 +24,9 @@ class CRMLeadPayload(BaseModel):
     email: Optional[str] = None
     phone: Optional[str] = None
     website: Optional[str] = None
-    lead_status: Optional[str] = "New"
+    lead_status: Optional[str] = None
     notes: Optional[str] = None
+    company_name_inferred: bool = False
 
 
 # CRM Synchronization Request

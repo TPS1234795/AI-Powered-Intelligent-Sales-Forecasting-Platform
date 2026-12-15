@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { request } from "../session";
 import ProductForm from "./ProductForm";
-import { Icon } from "./ui";
+import { Icon, Processing } from "./ui";
 import RevenueChart,{day,money,pct} from "./RevenueChart";
 import { ImportSales, SalesForm } from "./LedgerForms";
-import MotionHero from "./MotionHero";
+import DailyBriefing from "./DailyBriefing";
+import DealBoard from "./DealBoard";
+import Portrait from "./Portrait";
 import RevenueCompass from "./RevenueCompass";
 import SalesBreakdown from "./charts/SalesBreakdown";
 
@@ -14,8 +16,31 @@ const filtersFromUrl=()=>Object.fromEntries(keys.map(k=>[k,new URLSearchParams(l
 const queryOf=f=>new URLSearchParams(Object.entries(f).filter(([,v])=>v)).toString();
 const metrics={revenue:"Net sales",profit:"Gross profit",units:"Units",wins:"Won deals"};
 const numeric=(s)=>Number(s).toLocaleString("en-IN");
-function Kpi({label,value,detail,icon}) {
-  return <article className="sg-kpi"><div><span>{label}</span><Icon name={icon} size={17}/></div><b>{value}</b><small>{detail}</small></article>;
+function Kpi({label,value,detail,icon,currency=true}) {
+  const counter=useRef(null);
+  const final=currency?money(value):numeric(value);
+  useEffect(()=>{
+    const el=counter.current, amount=Number(value);
+    if(!amount || matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    let frame=0;
+    const observer=new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting)return;
+      observer.disconnect();
+      const start=performance.now();
+      function animate(now){
+        const t=Math.max(0,Math.min(1,(now-start)/620));
+        const part=Math.round(amount*(1-(1-t)**3));
+        el.textContent=t===1?final:currency?money(part):numeric(part);
+        if(t<1)frame=requestAnimationFrame(animate);
+      }
+      frame=requestAnimationFrame(animate);
+    });
+    observer.observe(el);
+    return ()=>{cancelAnimationFrame(frame);observer.disconnect();};
+  },[value,currency,final]);
+  return <article className="sg-kpi"><div><span>{label}</span><Icon name={icon} size={17}/></div>
+    <b><span className="sg-reader">{final}</span><span aria-hidden="true" ref={counter}>{final}</span></b>
+    <small>{detail}</small></article>;
 }
 function Table({columns,rows,empty="No matching records."}) {
   if(!rows.length) return <p className="sg-empty">{empty}</p>;
@@ -44,7 +69,7 @@ function Forecast({report,query,revision,full}) {
     <span className="sg-legend"><i/>Actual {ready&&<><i/>Forecast</>}</span></div>
     <div className="sg-chart-controls"><label>Measure<select value={metric} onChange={e=>setMetric(e.target.value)}>{Object.entries(metrics).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>Horizon<select value={weeks} onChange={e=>setWeeks(Number(e.target.value))}>{[1,4,8].map(w=><option key={w} value={w}>{w} {w===1?"week":"weeks"}</option>)}</select></label>
-    <button className="button primary" disabled={busy} onClick={generate}>{busy?"Generating…":"Generate forecast"}</button></div>
+    <button className="button primary" data-magnet disabled={busy} onClick={generate}>{busy?<Processing>Generating…</Processing>:"Generate forecast"}</button></div>
     <RevenueChart history={history} points={ready?result.points:[]} metric={metric}/>
     {error&&<p role="alert">{error}</p>}
     <p className="sg-note">{ready?`${result.saved?"Saved forecast":"Forecast generated"} · ${result.model} · weekly training through ${day(result.cutoff)}. Point estimates only.`:result?.reason||"Monthly actuals. Generate a weekly forecast from the selected history."}</p>
@@ -54,6 +79,12 @@ function Forecast({report,query,revision,full}) {
 
 export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
   const kpis=useRef(null);
+  const [exportState,setExportState]=useState("");
+  useEffect(()=>{
+    if(exportState!=="ready")return;
+    const timer=setTimeout(()=>setExportState(""),2800);
+    return ()=>clearTimeout(timer);
+  },[exportState]);
   const [touring,setTouring]=useState(false);
   const [filters,setFilters]=useState(filtersFromUrl),[revision,setRevision]=useState(0),[offset,setOffset]=useState(0);
   const [payload,setPayload]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[writing,setWriting]=useState(false);
@@ -73,7 +104,7 @@ export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
     if (page === "command") reportParams.set("charts", "true");
     Promise.all([request("/workspace/report?"+reportParams,opts),request("/workspace/catalog",opts),
       page==="records"?request("/workspace/transactions?"+query+"&limit=50&offset="+offset,opts):[]])
-      .then(([report,catalog,rows])=>{if(!controller.signal.aborted)setPayload({report,catalog,rows});})
+      .then(([report,catalog,rows])=>{if(!controller.signal.aborted)setPayload({report,catalog,rows,query,page});})
       .catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
     return()=>controller.abort();
   },[query,revision,page,offset]);
@@ -82,7 +113,7 @@ export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
     try{await request(path,{method});refresh();}catch(e){setError(e.message);}finally{setWriting(false);}
   }
   async function exportCsv(){
-    setWriting(true);
+    setWriting(true);setExportState("busy");
     try{
       const records=[];
       for(let at=0;;at+=1000){const batch=await request("/workspace/transactions?"+query+"&limit=1000&offset="+at);records.push(...batch);if(batch.length<1000)break;}
@@ -90,27 +121,32 @@ export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
       const quote=v=>{let s=String(v??"");if(typeof v==="string" && /^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
       const blob=new Blob(["\uFEFF"+[columns,...records.map(r=>columns.map(k=>r[k]))].map(r=>r.map(quote).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
       const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download="salesgenie-sales.csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-    }catch(e){setError(e.message);}finally{setWriting(false);}
+      setExportState("ready");
+    }catch(e){setExportState("");setError(e.message);}finally{setWriting(false);}
   }
-  const {report:r,catalog:c,rows=[]}=payload||{};
+  const {report:r,rows=[]}=payload?.page===page && payload.query===query ? payload : {};
+  const c=payload?.catalog;
   const openLead=id=>{const lead=leads.find(l=>l.lead_id===id);if(lead)onLead(lead);};
   const drill=(key,value)=>{change({...filters,[key]:value});onNavigate("records");};
   return <div className="sg-desk"><header className="sg-desk-head"><div><span className="sg-kicker">{user.demo?"Demo workspace":"Sales workspace"} / {page==="command"?"Overview":"Intelligence"}</span><h1>{titles[page]}</h1>
-    {r&&<p>{filters.start||filters.end?((filters.start?day(filters.start):"Earliest")+" – "+(filters.end?day(filters.end):"Latest")):"All recorded dates"} · INR</p>}</div><button className="button secondary" onClick={exportCsv} disabled={writing||busy}>Export sales CSV</button></header>
+    {r&&<p>{filters.start||filters.end?((filters.start?day(filters.start):"Earliest")+" – "+(filters.end?day(filters.end):"Latest")):"All recorded dates"} · INR</p>}</div>
+    <button className="button secondary sg-export" data-magnet onClick={exportCsv} disabled={writing||busy} aria-live="polite">
+      {exportState==="busy"?<Processing>Preparing CSV…</Processing>:exportState==="ready"?<><Icon name="check" size={17}/>CSV ready</>:<><Icon name="download" size={17}/>Export sales CSV</>}
+    </button></header>
     <details className="sg-panel sg-filters"><summary>Report filters {query?"· Active":""}</summary><div className="sg-fields">
       {["start","end"].map(k=><label key={k}>{k==="start"?"From":"Through"}<input type="date" value={filters[k]} onChange={e=>change({...filters,[k]:e.target.value})}/></label>)}
       {[["rep","Sales representative",c?.reps],["sku","Product",c?.products.map(p=>p.sku)],["category","Category",c?.products.map(p=>p.category)],["source","Lead source",c?.sources],["stage","Deal stage",["Open","Won","Lost"]]].map(([k,l,opts])=><label key={k}>{l}<select aria-label={l} value={filters[k]} onChange={e=>change({...filters,[k]:e.target.value})}><option value="">All</option>{[...new Set(opts||[])].map(v=><option key={v}>{v}</option>)}</select></label>)}
       <button className="button secondary" onClick={()=>change(Object.fromEntries(keys.map(k=>[k,""])))}>Reset filters</button></div>
       <p className="sg-note">Source and stage filter linked opportunities. The invoice ledger is independent of leads. Cohorts use creation date and source. Tasks use their due dates.</p></details>
     {error&&<div className="sg-error" role="alert">{error} <button onClick={refresh}>Retry</button></div>}
-    {busy&&<p role="status">Loading report…</p>}
+    {busy&&<Processing>Loading report…</Processing>}
     {r&&<>
-      {page==="command"&&<><MotionHero className="sg-brief compass-brief"><div><span className="sg-kicker">Daily briefing</span><h2 className="brief-total reveal-mask"><span className="reveal-line"><span className="brief-paint">{money(r.summary.revenue)}</span></span></h2><p>{r.summary.lines?`Net sales across ${r.summary.lines} transaction lines.`:"Import your first sales file to start tracking revenue."} {r.tasks.length?`${r.tasks.length} follow-up${r.tasks.length===1?"":"s"} due for review.`:"No follow-ups due."}</p>
-        {r.products[0] && <button className="brief-driver" onClick={()=>drill("sku",r.products[0].name)}>Leading product · {c.products.find(p=>p.sku===r.products[0].name)?.name||r.products[0].name} · {money(r.products[0].revenue)} ↗</button>}</div></MotionHero><RevenueCompass/>
-        <div className="sg-kpis" ref={kpis}><Kpi label="Net sales" value={money(r.summary.revenue)} detail={"Prior period · "+money(r.previous.revenue)} icon="chart"/>
-        <Kpi label="Gross profit" value={money(r.summary.profit)} detail={r.summary.profit==null?"A transaction is missing unit cost.":"Gross margin · "+pct(r.summary.margin)} icon="spark"/>
-        <Kpi label="Open pipeline" value={money(r.pipeline)} detail={"Weighted estimate · "+money(r.weighted_pipeline)} icon="radar"/>
-        <Kpi label="Won deals" value={r.won} detail={`${r.converted} of ${r.cohort} leads converted · ${pct(r.cohort?r.converted/r.cohort:null)}`} icon="users"/></div>
+      {page==="command"&&<><DailyBriefing report={r} catalog={c} user={user} drill={drill} openLead={openLead} onNavigate={onNavigate}/>
+        <RevenueCompass/>
+        <div className="sg-kpis" ref={kpis}><Kpi label="Net sales" value={r.summary.revenue} detail={"Prior period · "+money(r.previous.revenue)} icon="chart"/>
+        <Kpi label="Gross profit" value={r.summary.profit} detail={r.summary.profit==null?"A transaction is missing unit cost.":"Gross margin · "+pct(r.summary.margin)} icon="spark"/>
+        <Kpi label="Open pipeline" value={r.pipeline} detail={"Weighted estimate · "+money(r.weighted_pipeline)} icon="radar"/>
+        <Kpi label="Won deals" value={r.won} currency={false} detail={`${r.converted} of ${r.cohort} leads converted · ${pct(r.cohort?r.converted/r.cohort:null)}`} icon="users"/></div>
         <div className="sg-kpi-scroll"><button aria-label="Previous metric" onClick={()=>kpis.current.scrollBy({left:-kpis.current.clientWidth*.75})}>← Previous</button><button aria-label="Next metric" onClick={()=>kpis.current.scrollBy({left:kpis.current.clientWidth*.75})}>Next metric →</button></div>
         <SalesBreakdown touring={touring} setTouring={setTouring} demo={user.demo} report={r} products={c.products} drill={drill} onRecords={()=>onNavigate("records")} />
         <div className="sg-overview-grid"><Forecast report={r} query={query} revision={revision}/><section className="sg-panel sg-queue"><span className="sg-kicker">Next actions</span><h2>Follow-up queue</h2>
@@ -121,11 +157,11 @@ export default function SalesDesk({page,user,leads,onNavigate,onLead}) {
         <p className="sg-note">{r.converted} wins among {r.cohort} leads in the intake cohort. {r.expected_conversions==null?"Expected conversions need a validated 90-day CRM model and eligible open leads.":r.expected_conversions+" estimated wins by day 90 across "+r.open_cohort+" eligible open leads."}</p></section>}
       {page==="forecast"&&<Forecast full report={r} query={query} revision={revision}/>}
       {page==="performance"&&<section className="sg-panel"><div className="sg-split"><div><span className="sg-kicker">Performance</span><h2>Revenue by representative</h2></div><span className="sg-note">Ranked by net sales</span></div>
-        <Table columns={["Rank","Representative","Net sales","Gross profit","Lines"]} rows={r.reps.map(x=>[x.rank,<button className="sg-text" onClick={()=>drill("rep",x.name)}>{x.name}</button>,money(x.revenue),money(x.profit),x.lines])}/></section>}
+        <Table columns={["Rank","Representative","Net sales","Gross profit","Lines"]} rows={r.reps.map(x=>[x.rank,<button className="sg-text sg-rep-link" onClick={()=>drill("rep",x.name)}><Portrait name={x.name} demo={user.demo}/>{x.name}</button>,money(x.revenue),money(x.profit),x.lines])}/></section>}
       {page==="performance"&&<><SalesForm kind="target" onChange={refresh}/><section className="sg-panel"><h2>Revenue targets</h2><TargetTable rows={r.targets}/></section></>}
       {page==="command"&&<section className="sg-panel"><div className="sg-split"><h2>Target progress</h2><button className="sg-text" onClick={()=>onNavigate("performance")}>View performance →</button></div><TargetTable rows={r.targets}/></section>}
       {page==="records"&&<><ImportSales onChange={refresh}/><ProductForm products={c.products} onChange={refresh}/><SalesForm kind="deal" leads={leads} products={c.products} onChange={refresh}/>
-        <section className="sg-panel"><h2>Deals</h2><Table columns={["Opportunity","Lead","Value","Close date","Stage"]} rows={r.deals.map(d=>[d.title,<button className="sg-text" onClick={()=>openLead(d.lead_id)}>{d.company}</button>,money(d.value),day(d.close),<select aria-label={"Stage for "+d.title} value={d.stage} disabled={writing} onChange={e=>write("/workspace/deals/"+d.id+"?stage="+e.target.value)}>{["Open","Won","Lost"].map(v=><option key={v}>{v}</option>)}</select>])}/></section>
+        <section className="sg-panel"><h2>Deals</h2><DealBoard deals={r.deals} writing={writing||busy} write={write} openLead={openLead}><Table columns={["Opportunity","Lead","Value","Close date","Stage"]} rows={r.deals.map(d=>[d.title,<button className="sg-text" onClick={()=>openLead(d.lead_id)}>{d.company}</button>,money(d.value),day(d.close),<select aria-label={"Stage for "+d.title} value={d.stage} disabled={writing} onChange={e=>write("/workspace/deals/"+d.id+"?stage="+e.target.value)}>{["Open","Won","Lost"].map(v=><option key={v}>{v}</option>)}</select>])}/></DealBoard></section>
         <section className="sg-panel"><div className="sg-split"><h2>Product performance</h2><label>Sort by <select value={sort} onChange={e=>setSort(e.target.value)}>{["revenue","profit","units","margin","growth"].map(v=><option key={v}>{v}</option>)}</select></label></div>
           <Table columns={["Product","Units","Net sales","Cost","Gross profit","Margin","Growth"]} rows={[...r.products].sort((a,b)=>(b[sort]??-Infinity)-(a[sort]??-Infinity)).map(x=>[<button className="sg-text" onClick={()=>drill("sku",x.name)}>{c.products.find(p=>p.sku===x.name)?.name||x.name}</button>,x.units,money(x.revenue),money(x.cost),money(x.profit),pct(x.margin),pct(x.growth)])}/></section>
         <section className="sg-panel"><h2>Transactions</h2><Table columns={["Reference","Date","Product","Representative","Units","Net sales"]} rows={rows.map(s=>[s.reference,day(s.date),s.product,s.rep,s.units,money(s.revenue)])}/>

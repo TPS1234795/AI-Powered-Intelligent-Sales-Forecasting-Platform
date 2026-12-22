@@ -38,18 +38,17 @@ def test_real_training_calibration_path_on_generated_chronological_fixture():
     assert 0<=results["brier_score"]<results["baseline_brier"]
 
 
-def test_portable_upgrade_of_original_database(tmp_path):
+def test_portable_upgrade_of_legacy_schema(tmp_path):
+    import sqlite3
+    from contextlib import closing
     from pathlib import Path
-    from shutil import copyfile
-    from sqlalchemy import create_engine,text
+    from sqlalchemy import create_engine, text
     from backend.migrations import upgrade
-    baseline=Path(__file__).resolve().parents[2]/"salesgenie.db"
-    if not baseline.is_file():
-        # The legacy fixture test also covers clean source distributions.
-        import pytest
-        pytest.skip("Original team database is absent from this source distribution.")
-    dest=tmp_path/"baseline.db"
-    copyfile(baseline,dest)
+
+    fixture = Path(__file__).parent / "fixtures" / "legacy_salesgenie.sql"
+    dest = tmp_path / "baseline.db"
+    with closing(sqlite3.connect(dest)) as baseline:
+        baseline.executescript(fixture.read_text(encoding="utf-8"))
     engine=create_engine("sqlite:///"+str(dest))
     with engine.connect() as con:
         before=con.execute(text("SELECT lead_id,company_name FROM leads ORDER BY lead_id")).all()
@@ -57,7 +56,8 @@ def test_portable_upgrade_of_original_database(tmp_path):
     upgrade(engine);upgrade(engine)
     with engine.connect() as con:
         assert con.execute(text("SELECT lead_id,company_name FROM leads ORDER BY lead_id")).all()==before
-        if prob is not None:
-            assert con.scalar(text("SELECT conversion_probability FROM lead_scores ORDER BY score_id LIMIT 1"))==prob/100
+        assert prob == 72.5
+        assert con.scalar(text("SELECT conversion_probability FROM lead_scores ORDER BY score_id LIMIT 1")) == prob / 100
+        assert con.scalar(text("SELECT lead_id FROM company_insights WHERE insight_id=1")) == 4
         assert con.scalar(text("SELECT COUNT(*) FROM leads WHERE owner_id IS NULL"))==0
     engine.dispose()

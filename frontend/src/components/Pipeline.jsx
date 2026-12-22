@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, Columns3, GripVertical, List } from "lucide-react";
-import { money } from "./RevenueChart";
+import { money } from "./charts/RevenueChart";
 import { ScoreBadge } from "./ui";
 import { api } from "../api";
 import { request } from "../session";

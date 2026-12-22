@@ -1,5 +1,5 @@
 import * as Avatar from "@radix-ui/react-avatar";
-import teamPhoto from "../demo-team.jpg";
+import teamPhoto from "../assets/demo-team.jpg";
 
 const demoTeam = ["Mira Shah","Asha Iyer","Dev Rao"];
 

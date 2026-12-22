@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import landscape from "../briefing-landscape.mp4";
+import landscape from "../assets/briefing-landscape.mp4";
 
 export default function MotionHero({as: Tag="div", className, children, motion}) {
   const video = useRef(null);

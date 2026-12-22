@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChartColumn } from "lucide-react";
-import { money, pct } from "../RevenueChart";
+import { money, pct } from "./RevenueChart";
 import { axis, ChartCard, monthName, shortMoney } from "./ChartFrame";
 import TransactionScatter from "./TransactionScatter";
 import ChartTour from "./ChartTour";

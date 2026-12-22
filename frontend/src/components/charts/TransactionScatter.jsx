@@ -1,4 +1,4 @@
-import { money, day } from "../RevenueChart";
+import { money, day } from "./RevenueChart";
 import { axis, labelWidth, shortMoney, usePlotWidth } from "./ChartFrame";
 
 // Each product keeps the same colour as its ranked bar. Pair the colour

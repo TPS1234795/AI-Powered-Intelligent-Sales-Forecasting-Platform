@@ -1,4 +1,4 @@
-import { money } from "../RevenueChart";
+import { money } from "./RevenueChart";
 import { monthName, shortMoney } from "./ChartFrame";
 
 const bands = ["Up to 25%", "25–50%", "50–75%", "Above 75%"];

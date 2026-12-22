@@ -1,20 +1,33 @@
+# Local configuration and credentials
 .env
 .env.*
 !.env.example
 
+# Python and test output
 venv/
-.venv/
+.venv*/
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
 
-*.db
-*.sqlite3
+# Frontend dependencies and builds
 node_modules/
 dist/
-.pytest_cache/
+
+# Runtime databases, trained models and release files
 .local/
+/deliverables/
+*.db
 *.db-*
-.venv*/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.joblib
 *.log
 
-/deliverables/*.zip
+# Desktop metadata
+.DS_Store
+Thumbs.db

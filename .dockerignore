@@ -12,3 +12,5 @@ frontend/dist
 **/*.joblib
 **/*.log
 backend/tests
+deliverables
+docs

@@ -13,25 +13,25 @@ import {
 } from "./components/ui";
 
 
-import LeadsPage from "./components/LeadsPage";
-import LeadWorkspace from "./components/LeadWorkspace";
-import LeadForm from "./components/LeadForm";
-import OutreachStudio from "./components/OutreachStudio";
-import OpportunityRadar from "./components/OpportunityRadar";
-import AnalyticsPage from "./components/AnalyticsPage";
-import ProfilePage from "./components/ProfilePage";
-import SettingsPage from "./components/SettingsPage";
-import Meetings from "./milestone/Meetings";
-import Integrations from "./milestone/Integrations";
+import LeadsPage from "./features/leads/LeadsPage";
+import LeadWorkspace from "./features/leads/LeadWorkspace";
+import LeadForm from "./features/leads/LeadForm";
+import OutreachStudio from "./features/outreach/OutreachStudio";
+import OpportunityRadar from "./features/leads/OpportunityRadar";
+import AnalyticsPage from "./features/sales/AnalyticsPage";
+import ProfilePage from "./features/account/ProfilePage";
+import SettingsPage from "./features/account/SettingsPage";
+import Meetings from "./features/meetings/Meetings";
+import Integrations from "./features/integrations/Integrations";
 import SalesGenieLogo from "./components/SalesGenieLogo";
-import SalesDesk from "./components/SalesDesk";
+import SalesDesk from "./features/sales/SalesDesk";
 import Portrait from "./components/Portrait";
 import { SizeButton, useTextSize } from "./components/Accessibility";
 import VoiceAccess from "./components/VoiceAccess";
 import WorkspaceSearch from "./components/WorkspaceSearch";
-import { AccountSettings } from "./components/Account";
+import { AccountSettings } from "./features/account/Account";
 import { signOut } from "./session";
-import PhoneView from "./milestone/PhoneView";
+import PhoneView from "./components/PhoneView";
 
 // =====================================================
 // NAVIGATION

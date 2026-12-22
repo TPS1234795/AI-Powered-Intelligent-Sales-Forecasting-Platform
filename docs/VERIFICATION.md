@@ -24,7 +24,7 @@ A two-line fixture sells two units at ₹100.20 with a ₹5 discount, then refun
 
 On the deterministic 26-week dataset, the saved four-week revenue forecast uses data through 1 November 2026. The last-week baseline had MAE ₹13,806.25. The four-week mean had MAE ₹11,128.125 and RMSE ₹13,979.9242 across 48 rolling predictions. These errors are per weekly observation. The forecast has no estimated prediction interval.
 
-The original team SQLite snapshot contained four leads, one insight and one score. The migration test compares lead IDs and names before and after migration, converts the original percentage scale once and verifies ownership backfill. The original file is retained.
+The [migration fixture](../backend/tests/fixtures/legacy_salesgenie.sql) recreates the original SQLite schema with four synthetic leads, one insight and one score. The test runs the upgrade twice and checks that lead IDs, names and insight links survive, conversion percentages are scaled only once and each lead gets an owner.
 
 ## Acceptance boundaries
 

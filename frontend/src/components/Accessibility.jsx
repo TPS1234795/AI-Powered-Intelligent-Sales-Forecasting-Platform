@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { Minus, Plus, RotateCcw, Mic } from "lucide-react";
-import { Modal } from "../milestone/WorkspaceUI";
+import { Modal } from "./WorkspaceUI";
 
 const key = "salesgenie-text-size";
 const sizes = [90, 100, 110, 120, 130, 140, 150];

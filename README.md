@@ -4,19 +4,6 @@ SalesGenie helps sales teams prioritize leads, prepare follow-ups and forecast r
 
 **[Quick start](#run-locally-on-windows)** · **[Demo walkthrough](docs/DEMO.md)** · **[Workspace guide](docs/WORKSPACE.md)** · **[Milestones 1–4](docs/MILESTONES.md)** · **[Verification](docs/VERIFICATION.md)**
 
-## Technology Stack
-
-| Area | Technologies |
-| --- | --- |
-| **Frontend** | ![React](https://img.shields.io/badge/React-0B5672?style=for-the-badge&logo=react&logoColor=white) ![JavaScript](https://img.shields.io/badge/JavaScript-775500?style=for-the-badge&logo=javascript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6644C1?style=for-the-badge&logo=vite&logoColor=white) ![HTML5](https://img.shields.io/badge/HTML5-B43C1D?style=for-the-badge&logo=html5&logoColor=white) ![CSS3](https://img.shields.io/badge/CSS3-1C5EB2?style=for-the-badge&logo=css&logoColor=white) |
-| **Backend** | ![Python](https://img.shields.io/badge/Python-316593?style=for-the-badge&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-00796F?style=for-the-badge&logo=fastapi&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-A42331?style=for-the-badge&logo=sqlalchemy&logoColor=white) |
-| **AI and analytics** | ![scikit-learn](https://img.shields.io/badge/scikit--learn-A64B08?style=for-the-badge&logo=scikitlearn&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-27135E?style=for-the-badge&logo=pandas&logoColor=white) ![NumPy](https://img.shields.io/badge/NumPy-225A8E?style=for-the-badge&logo=numpy&logoColor=white) ![Statsmodels](https://img.shields.io/badge/Statsmodels-076B66?style=for-the-badge) |
-| **Databases** | ![SQLite](https://img.shields.io/badge/SQLite-075680?style=for-the-badge&logo=sqlite&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-336791?style=for-the-badge&logo=postgresql&logoColor=white) |
-| **Optional integrations** | ![HubSpot](https://img.shields.io/badge/HubSpot-B84621?style=for-the-badge&logo=hubspot&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-374FC0?style=for-the-badge&logo=googlegemini&logoColor=white) ![Groq](https://img.shields.io/badge/Groq-AF3521?style=for-the-badge) ![OpenAI](https://img.shields.io/badge/OpenAI-116850?style=for-the-badge) |
-| **Deployment** | ![Docker](https://img.shields.io/badge/Docker-1062B4?style=for-the-badge&logo=docker&logoColor=white) ![Caddy](https://img.shields.io/badge/Caddy-146643?style=for-the-badge&logo=caddy&logoColor=white) |
-
-The local demo uses SQLite and runs without API keys. The [deployment guide](docs/OPERATIONS.md) covers PostgreSQL, Docker, Caddy and optional integrations.
-
 ## Explore the project
 
 | Area | Start here |

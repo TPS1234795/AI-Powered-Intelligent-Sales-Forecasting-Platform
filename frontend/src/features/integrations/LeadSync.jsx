@@ -19,7 +19,7 @@ export function useLeadMappings() {
 export default function LeadSync({ records = [], loading, error, onSync }) {
   if (!records.length) return <small className="m3-meta">{loading ? "Loading…" : error ? "Unavailable" : "Local lead"}</small>;
   return records.map(record=><div className="lead-sync" key={record.mapping_id}>
-    <span><b>{record.crm_platform}</b> · {record.sync_status}</span>
+    <span><b>{record.crm_platform === "hubspot_sample" ? "HubSpot sample" : record.crm_platform}</b> · {record.sync_status}</span>
     <small>Last sync {dateLabel(record.last_synced_at)}</small>
     <button onClick={()=>onSync(record)}><Icon name="sync" size={13}/>Sync</button>
   </div>);

@@ -13,6 +13,19 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def hubspot_fixture(request):
+    """Intercept only the provider's HTTP request in the isolated test server."""
+    assert request.url.host == "api.hubapi.com" and request.method == "GET"
+    assert request.headers["Authorization"] == "Bearer browser-fixture"
+    assert request.url.path == "/crm/v3/objects/contacts"
+    rows = [{"id": str(i), "properties": {"company": f"Test {i}"}} for i in range(1, 4)]
+    if request.url.params.get("limit") == "1":
+        return httpx.Response(200, json={"results": rows[:1]})
+    if request.url.params.get("after") == "2":
+        return httpx.Response(200, json={"results": rows[2:]})
+    return httpx.Response(200, json={"results": rows[:2], "paging": {"next": {"after": "2"}}})
+
+
 def serve(port):
     import threading
     import uvicorn
@@ -24,7 +37,17 @@ def serve(port):
             time.sleep(.1)
         server.should_exit=True
     threading.Thread(target=stop_on_input,daemon=True).start()
-    server.run()
+    from functools import partial
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from backend.services import hubspot
+    transport = httpx.MockTransport(hubspot_fixture)
+    mock_http = SimpleNamespace(
+        AsyncClient=partial(httpx.AsyncClient, transport=transport, trust_env=False),
+        RequestError=httpx.RequestError,
+    )
+    with patch.object(hubspot, "httpx", mock_http):
+        server.run()
 
 
 def stop(child):
@@ -270,57 +293,49 @@ def check_access_and_crm(page, origin):
     page.wait_for_url("**/crm")
     print("Verified text size, simulated speech, voice search and keyboard fallback", flush=True)
 
-    connected = False
-    submitted = []
-    sample = [{"external_id":str(i), "company_name":"Test "+str(i)} for i in range(1,4)]
-    def crm(route):
-        nonlocal connected
-        req = route.request
-        path = req.url.split("/integrations/crm/")[1]
-        if path == "capabilities":
-            route.fulfill(json={"hubspot_configured":False,"hubspot_personal_connected":connected})
-        elif path == "hubspot/session" and req.method == "POST":
-            assert req.post_data_json == {"access_token":"browser-fixture"}
-            connected = True
-            route.fulfill(json={"connected":True})
-        elif path == "hubspot/session" and req.method == "DELETE":
-            connected = False
-            route.fulfill(status=204)
-        elif path.startswith("hubspot/session/contacts"):
-            assert connected
-            last = path.endswith("after=2")
-            route.fulfill(json={"records":sample[2:] if last else sample[:2],"skipped":0,"next":None if last else "2"})
-        elif path == "hubspot/sync":
-            submitted.extend(req.post_data_json["records"])
-            route.fulfill(json={"records_created":1, "records_updated":0})
-        elif path.startswith("hubspot/"):
-            route.abort()
-        else:
-            route.continue_()
-
-    pattern = "**/api/integrations/crm/**"
-    page.route(pattern, crm)
-    try:
-        page.reload()
-        button("Connect HubSpot").click()
-        page.get_by_label("HubSpot access token").fill("browser-fixture")
-        button("Verify connection").click()
-        button("Preview contacts").click()
-        page.locator(".sg-review-list input").first.uncheck()
-        assert not submitted
-        assert not page.evaluate("JSON.stringify([localStorage, sessionStorage]).includes('browser-fixture')")
+    # Use the actual React client, authenticated API and SQLite. No browser route mocks.
+    button("Try sample contacts").click()
+    page.locator(".sg-review-list input").nth(0).uncheck()
+    page.locator(".sg-review-list input").nth(2).uncheck()
+    with page.expect_request(lambda r: r.method=="POST" and r.url.endswith("/sample/contacts")) as save:
         button("Sync 1 contact").click()
-        page.get_by_text("Sync complete", exact=True).wait_for()
-        assert submitted == [sample[1]]
-        button("Preview next page").click()
-        page.locator(".sg-review-list").get_by_text("Test 3", exact=True).wait_for()
-        button("Cancel").click()
-        button("Disconnect").click()
-        button("Connect HubSpot").wait_for()
-        assert not connected
-    finally:
-        page.unroute(pattern, crm)
-    print("Verified mocked HubSpot connection, selected sync, pagination and disconnect", flush=True)
+    selection = save.value.post_data_json
+    assert set(selection) == {"contact_ids", "page_version"} and selection["contact_ids"] == ["91002"]
+    page.locator(".m3-receipt").get_by_text("1 created · 0 updated", exact=True).wait_for()
+    button("Done").click()
+    page.locator(".m3-log").get_by_text("HubSpot sample", exact=True).wait_for()
+    page.goto(origin+"/leads")
+    button("Table").click()
+    row = page.locator(".lead-table tr").filter(has_text="Meadowline Studio")
+    row.get_by_role("button",name="Sync",exact=True).click()
+    page.wait_for_url("**/crm")
+    page.locator(".sg-review-list").get_by_text("Kabir Shah", exact=True).wait_for()
+    button("Sync 1 contact").click()
+    page.locator(".m3-receipt").get_by_text("0 created · 1 updated", exact=True).wait_for()
+    button("Done").click()
+    print("Verified sample selection, persisted lead, history and single-contact re-sync",flush=True)
+
+    button("Connect HubSpot").click()
+    page.get_by_label("HubSpot access token").fill("browser-fixture")
+    button("Verify connection").click()
+    button("Preview contacts").click()
+    page.locator(".sg-review-list input").first.uncheck()
+    assert not page.evaluate("JSON.stringify([localStorage, sessionStorage]).includes('browser-fixture')")
+    button("Sync 1 contact").click()
+    page.locator(".m3-receipt").get_by_text("1 created · 0 updated", exact=True).wait_for()
+    button("Preview next page").click()
+    page.locator(".sg-review-list").get_by_text("Test 3", exact=True).wait_for()
+    button("Cancel").click()
+    button("Disconnect").click()
+    button("Connect HubSpot").wait_for()
+    page.goto(origin+"/leads")
+    button("Table").click()
+    table = page.locator(".lead-table")
+    table.get_by_text("Test 2", exact=True).wait_for()
+    assert table.get_by_text("Meadowline Studio", exact=True).count() == 1
+    for name in ["Cedarlight Labs", "Suncrest Retail", "Test 1", "Test 3"]:
+        assert not table.get_by_text(name, exact=True).count()
+    print("Verified FastAPI HubSpot session, selection, pagination and disconnect with a simulated provider", flush=True)
     page.goto(origin+"/command")
     page.locator(".sales-gallery").wait_for()
     switch = page.get_by_role("group", name="Group net sales by")

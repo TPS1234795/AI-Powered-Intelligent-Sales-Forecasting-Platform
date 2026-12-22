@@ -10,13 +10,17 @@ SUPPORTED_CRM = {
 }
 
 
-def sync_contacts(db, platform: str, records: list) -> dict:
+def sync_contacts(db, platform: str, records: list, *, sample=False) -> dict:
 
     if platform not in SUPPORTED_CRM:
         raise ValueError(
             f"Unsupported CRM platform. Choose one of {sorted(SUPPORTED_CRM)}"
         )
 
+    # Keep sample identities and receipts separate from live HubSpot or CSV imports.
+    if sample and (platform != "hubspot" or not getattr(db.info.get("user"), "demo", False)):
+        raise ValueError("Sample contacts require the demo workspace.")
+    mapping_platform = "hubspot_sample" if sample else platform
     created = 0
     updated = 0
 
@@ -40,7 +44,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
             raise ValueError(f"Unknown lead stage for {external_id}.")
 
         mappings = db.query(models.CRMContactMapping).filter_by(
-            crm_platform=platform,
+            crm_platform=mapping_platform,
             external_id=external_id
         )
         leads = db.query(models.Lead)
@@ -67,7 +71,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
                 )
 
         if lead is None:
-            if email:
+            if email and not sample:
                 matches = leads.filter(
                     func.lower(func.trim(models.Lead.email)) == email.lower()
                 ).limit(2).all()
@@ -82,6 +86,8 @@ def sync_contacts(db, platform: str, records: list) -> dict:
                 lead = models.Lead(
                     company_name=data["company_name"]
                 )
+                if platform == "hubspot":
+                    lead.source = "HubSpot sample" if sample else "HubSpot"
                 db.add(lead)
                 created += 1
 
@@ -120,7 +126,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
 
             mapping = models.CRMContactMapping(
                 lead_id=lead.lead_id,
-                crm_platform=platform,
+                crm_platform=mapping_platform,
                 external_id=external_id
             )
 
@@ -132,7 +138,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
             mapping.sync_status = "synced"
 
     log = models.CRMSyncLog(
-        crm_platform=platform,
+        crm_platform=mapping_platform,
         direction="inbound",
         status="success",
         records_received=len(records),
@@ -144,7 +150,7 @@ def sync_contacts(db, platform: str, records: list) -> dict:
     db.commit()
 
     return {
-        "platform": platform,
+        "platform": mapping_platform,
         "status": "success",
         "records_received": len(records),
         "records_created": created,

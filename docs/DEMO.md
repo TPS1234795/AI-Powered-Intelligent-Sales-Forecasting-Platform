@@ -19,6 +19,8 @@ On the sign-in screen, use **Speak my welcome greeting** to control the spoken w
 
 For an accessibility demo, use **Aa** to increase text size. Select the microphone and choose **Start listening**. Say “Show charts” and “Stop listening”, then change **Category** to **Product** or **Representative** on the sales mix chart. Show how the shapes and colors in the scatter identify products. Use **Type a command** if microphone access is unavailable. Reset the text size when finished.
 
+For a demo without an external account, select **CRM integrations → HubSpot → Try sample contacts**. Select one contact, confirm the count and open **Leads → Table**. Choose **Sync** beside that lead and confirm again. The second receipt should show one update and zero new leads.
+
 For live CRM, use a HubSpot test portal. Open **CRM integrations → Connect HubSpot**, verify read access, select **Preview contacts**, leave one test contact checked and confirm the sync. Check the sync receipt, find the new lead and disconnect. Keep the token off screen. See the [setup instructions](OPERATIONS.md#hubspot-contact-sync).
 
 Open **My profile** from the sign-in greeting, the avatar menu or **More** on mobile. The display name is saved to the signed-in account. Appearance and voice controls are also available here.

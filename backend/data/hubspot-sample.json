@@ -1,0 +1,23 @@
+[
+  {
+    "id": "91001",
+    "properties": {
+      "firstname": "Anika", "lastname": "Rao", "company": "Cedarlight Labs",
+      "jobtitle": "Operations Lead", "email": "anika@cedarlight.example"
+    }
+  },
+  {
+    "id": "91002",
+    "properties": {
+      "firstname": "Kabir", "lastname": "Shah", "company": "Meadowline Studio",
+      "jobtitle": "Sales Director", "email": "kabir@meadowline.example"
+    }
+  },
+  {
+    "id": "91003",
+    "properties": {
+      "firstname": "Leena", "lastname": "Roy", "company": "Suncrest Retail",
+      "jobtitle": "Purchasing Manager", "email": "leena@suncrest.example"
+    }
+  }
+]

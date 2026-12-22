@@ -13,7 +13,7 @@ export default function HubSpotConnect({demo, onClose, onConnected}) {
     if (busy || !safe) return;
     const token=field.current.value.trim();
     field.current.value="";
-    if(!token) { setError("Enter your HubSpot access token."); return; }
+    if(!token) { setError("Enter your HubSpot Service Key or private app token."); return; }
     setError(""); setBusy(true);
     try {
       const check=await api.connectHubspot(token);
@@ -26,18 +26,19 @@ export default function HubSpotConnect({demo, onClose, onConnected}) {
   return <Modal title="Connect HubSpot" busy={busy} onClose={onClose}>
     <form className="sg-hub-form" onSubmit={connect} autoComplete="off">
       {demo && <p className="sg-demo-note">This demo workspace is shared. Use test contacts only. For customer data, sign in to your private SalesGenie workspace first.</p>}
-      <p>Use a HubSpot private app with the <code>crm.objects.contacts.read</code> scope.
-        {" "}<a href="https://developers.hubspot.com/docs/apps/legacy-apps/private-apps/overview" target="_blank" rel="noreferrer">
+      <div className="sg-hub-guide">
+        <p>In HubSpot, open <strong>Settings → Integrations → Service Keys</strong>. Create a key with only <code>crm.objects.contacts.read</code> access.</p>
+        <a href="https://developers.hubspot.com/blog/hubspot-service-keys-the-right-api-credential-for-data-integrations" target="_blank" rel="noreferrer">
           HubSpot setup guide <ExternalLink size={14}/>
         </a>
-      </p>
+      </div>
       <label>HubSpot access token
         <input ref={field} type="password" required autoComplete="off" spellCheck={false} maxLength={4000}
-          disabled={!safe || busy} placeholder="Paste private app token" aria-describedby="hub-purpose"/>
+          disabled={!safe || busy} placeholder="Service Key or existing private app token" aria-describedby="hub-purpose"/>
       </label>
       <div className="sg-hub-note" id="hub-purpose">
         <ShieldCheck size={20}/>
-        <p>SalesGenie checks read access and keeps the token in server memory for this login for up to 30 minutes. Disconnect or sign out to clear it earlier. Only contacts you select are saved.</p>
+        <p>Verification imports nothing. The server keeps your key in memory for this login for up to 30 minutes. Disconnect or sign out to clear it earlier.</p>
       </div>
       {!safe && <Notice>Open SalesGenie over HTTPS or on localhost before connecting.</Notice>}
       {error && <Notice>{error}</Notice>}

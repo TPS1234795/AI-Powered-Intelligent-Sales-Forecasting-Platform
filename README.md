@@ -46,7 +46,7 @@ Open [SalesGenie](http://127.0.0.1:8000) or [interactive API documentation](http
 
 On macOS/Linux use `.venv/bin/python` and `npm`. For frontend development, keep the API on port 8000 and run `npm --prefix frontend run dev` in another terminal. Open [Vite](http://127.0.0.1:5173). Deep links such as `/leads/1` and `/forecast` work through Vite, the built-in FastAPI static server and the deployment proxy.
 
-The local demo runs without external API keys. See [configuration and deployment](docs/OPERATIONS.md) for private accounts, PostgreSQL, optional providers and HTTPS. The root `main.py` and `requirements.txt` keep the original launch and installation commands working.
+The local demo runs without external API keys. Open **CRM integrations → HubSpot → Try sample contacts** to [test contact sync](docs/OPERATIONS.md#test-with-sample-contacts). See [configuration and deployment](docs/OPERATIONS.md) for private accounts, PostgreSQL, optional providers and HTTPS. The root `main.py` and `requirements.txt` keep the original launch and installation commands working.
 
 ## Tests and model checks
 

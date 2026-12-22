@@ -27,12 +27,32 @@ Use a random `JWT_SECRET` of at least 32 characters. Development generates a pro
 
 ## HubSpot contact sync
 
+### Test with sample contacts
+
+Sign in with the [seeded demo account](../README.md#run-locally-on-windows) and open **CRM integrations → HubSpot → Try sample contacts**. Select contacts and confirm the count. The receipt shows how many leads were created or updated. Open **Leads → Table → Sync** to refresh one linked contact. A repeat import of the same sample updates its lead.
+
+The [three fictional contacts](../backend/data/hubspot-sample.json) use the HubSpot contact response format. Only development demo accounts can access them. Sample imports use the usual database and appear as **HubSpot sample** in sync history, with separate mappings from live contacts. They make no external requests.
+
+### Connect an account
+
 1. Sign in to a private SalesGenie workspace. Use only a HubSpot test account with the shared development demo. Choose one HubSpot portal per SalesGenie user because contact IDs are portal-specific.
-2. Create a [HubSpot private app](https://developers.hubspot.com/docs/apps/legacy-apps/private-apps/overview) with `crm.objects.contacts.read` access. Use **CRM integrations → Connect HubSpot**, enter the token in the password field and choose **Verify connection**. No contact is imported by verification.
+2. In HubSpot, open **Settings → Integrations → Service Keys**. [Create a Service Key](https://developers.hubspot.com/blog/hubspot-service-keys-the-right-api-credential-for-data-integrations) with only `crm.objects.contacts.read`. An existing private app token with this scope also works. In SalesGenie, select **CRM integrations → Connect HubSpot**, paste the key into the masked field and select **Verify connection**. Verification imports nothing. Keep the key out of frontend variables, screenshots, chat and Git.
 3. Choose **Preview contacts**, review the selected rows and confirm the number to sync. Repeat for subsequent pages. **Sync contacts** opens the preview again. Matching HubSpot IDs or email addresses update existing leads. If an ID matches a different email, check the portal and existing lead before retrying. This is a manual, one-way import. Nothing is written to HubSpot.
 4. Choose **Disconnect** to end your personal connection. Verified personal tokens stay in server memory for up to 30 minutes per login. Signing out, changing the password or restarting the server also clears the connection. Use one backend worker for this mode. HTTPS is required outside local development. The demo login may connect only on loopback in development.
 
-The existing administrator connector can use `HUBSPOT_ACCESS_TOKEN` on the server. Use **Test workspace access** and **Preview workspace contacts** to check and import. CSV import remains available without a live connection.
+For a shared server connection, put `HUBSPOT_ACCESS_TOKEN` in the root `.env`, restart FastAPI and sign in as an administrator. Choose **Test workspace access**, then **Sync contacts → Preview workspace contacts**. A CSV export can also be imported without a live connection.
+
+### How sync reaches the backend
+
+React calls FastAPI through the same-origin `/api` path or the Vite development proxy. Each route supports `GET` for preview and `POST` for confirmation.
+
+| Source | Path | Access |
+| --- | --- | --- |
+| Sample | `/api/integrations/crm/hubspot/sample/contacts` | Development demo |
+| Personal | `/api/integrations/crm/hubspot/session/contacts` | Verified SalesGenie login session |
+| Workspace | `/api/integrations/crm/hubspot/contacts` | Admin with a server key |
+
+The client sends `contact_ids` and `page_version` to the same path and query it previewed. FastAPI retrieves the current page, checks it still matches and saves only selected contacts in one transaction. If records changed, use **Refresh preview** and confirm again. If the connection expired, reconnect. CSV files continue to use the separate CRM import endpoint.
 
 ## Production deployment
 

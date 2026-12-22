@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Icon } from "../../components/ui";
 import { parseCsv } from "../../services/csv";
@@ -11,6 +11,10 @@ const providers = {
   salesforce: { name: "Salesforce", mark: "sf", detail: "Import a contact export" },
   zoho: { name: "Zoho CRM", mark: "Z", detail: "Connector planned" },
 };
+function providerName(platform) {
+  return platform === "hubspot_sample" ? "HubSpot sample" : providers[platform]?.name || platform;
+}
+
 const fields = ["external_id","company_name","contact_name","contact_title","email","phone","industry","website","notes","lead_status"];
 const aliases = {
   external_id:["record id","contact id","id"], company_name:["company name","company","account name"],
@@ -41,7 +45,9 @@ function normalizeExport(text, stages) {
 
 function SyncDialog({ platform, contact, personal, configured, stages, onClose, onCommit, onConnectionChange, onConnect }) {
   const [selected,setSelected]=useState(new Set());
-  const [personalSource,setPersonalSource]=useState(false);
+  const [page,setPage]=useState(null);
+  const sample = platform === "hubspot_sample";
+  const started = useRef(false);
   function preview(rows) {
     setRecords(rows);
     setSelected(new Set(rows.map(r=>r.external_id)));
@@ -62,20 +68,28 @@ function SyncDialog({ platform, contact, personal, configured, stages, onClose, 
   const [source,setSource] = useState("");
   const hubspot = platform==="hubspot";
 
-  async function fetchPage(cursor, own=personalSource) {
-    setError(""); setBusy("Reading HubSpot contacts…");
+  async function fetchPage(cursor, connection=page?.connection) {
+    setError(""); setBusy(sample ? "Loading sample contacts…" : "Reading HubSpot contacts…");
     try {
       const params = contact ? {external_id:contact.external_id} : cursor ? {after:cursor} : {};
-      const data=await api.hubspotContacts(params,own);
-      setPersonalSource(own);
+      const data=await api.hubspotContacts(connection,params);
+      setPage({connection,params,version:data.page_version});
       preview(data.records);setSkipped(data.skipped);setNext(data.next);setReceipt(null);
-      setSource(own?"Personal HubSpot connection":"Workspace HubSpot connection");
+      setSource(sample ? "Sample data · Saves only to the demo workspace" :
+        connection === "personal" ? "Personal HubSpot connection" : "Workspace HubSpot connection");
     } catch(e) { setError(e.message); onConnectionChange(); } finally {setBusy("");}
   }
 
+  useEffect(()=>{
+    if (sample && !started.current) {
+      started.current=true;
+      fetchPage(null,"sample");
+    }
+  },[sample]);
+
   async function readExport(file) {
     if (!file) return;
-    setError("");setRecords(null);setReceipt(null);setNext(null);setSkipped(0);
+    setError("");setPage(null);setRecords(null);setReceipt(null);setNext(null);setSkipped(0);
     setBusy("Reading export…");
     try {
       if (file.size>4*1024*1024) throw new Error("Choose a CSV smaller than 4 MiB.");
@@ -89,22 +103,28 @@ function SyncDialog({ platform, contact, personal, configured, stages, onClose, 
   async function commit() {
     setBusy("Syncing contacts…");setError("");
     try {
-      const result=await api.syncContacts(platform,records.filter(r=>selected.has(r.external_id)));
+      const result=page
+        ? await api.importHubspot(page,Array.from(selected))
+        : await api.syncContacts(platform,records.filter(r=>selected.has(r.external_id)));
       setReceipt(result);setRecords(null);onCommit();
-    } catch(e) {setError(e.message);} finally {setBusy("");}
+    } catch(e) {
+      setError(e.message);
+      if(page) onConnectionChange();
+    } finally {setBusy("");}
   }
 
-  return <Modal title={`${providers[platform]?.name || platform} contact sync`} busy={Boolean(busy)} onClose={onClose}>
+  return <Modal title={`${providerName(platform)} contact sync`} busy={Boolean(busy)} onClose={onClose}>
     {receipt ? <div className="m3-receipt" role="status"><Icon name="check"/><h3>Sync complete</h3>
-      <p>{receipt.records_created} created · {receipt.records_updated} updated</p></div> : <>
+      <p>{receipt.records_created} created · {receipt.records_updated} updated</p>
+      <p className="m3-help">{sample ? "Sample contacts saved to demo Leads." : "Review imported contacts in Leads."}</p></div> : <>
       {hubspot && !records && <div className="m3-connect">
         <h3>{personal || configured ? "Preview HubSpot contacts" : "HubSpot connection"}</h3>
         <p className="m3-help">Import contacts into SalesGenie. Use the same HubSpot account each time so contact IDs match. HubSpot stays unchanged.</p>
-        {personal && <button className="m3-btn primary" disabled={Boolean(busy)} onClick={()=>fetchPage(null,true)}>Preview contacts</button>}
-        {configured && <button className="m3-btn" disabled={Boolean(busy)} onClick={()=>fetchPage(null,false)}>Preview workspace contacts</button>}
+        {personal && <button className="m3-btn primary" disabled={Boolean(busy)} onClick={()=>fetchPage(null,"personal")}>Preview contacts</button>}
+        {configured && <button className="m3-btn" disabled={Boolean(busy)} onClick={()=>fetchPage(null,"workspace")}>Preview workspace contacts</button>}
         {!personal && !configured && <button className="m3-btn" disabled={Boolean(busy)} onClick={onConnect}>Connect HubSpot</button>}
       </div>}
-      {!records && <label className="m3-file"><Icon name="upload"/>Choose a CRM export
+      {!sample && !records && <label className="m3-file"><Icon name="upload"/>Choose a CRM export
         <small>CSV · required columns: external_id and company_name</small>
         <input type="file" disabled={Boolean(busy)} accept=".csv,text/csv" onChange={e=>readExport(e.target.files[0])}/></label>}
       {records && <div className="sg-review">
@@ -127,11 +147,18 @@ function SyncDialog({ platform, contact, personal, configured, stages, onClose, 
               </span>
             </label>
           </li>)}</ul>
-          <p className="m3-help">Matching CRM IDs or email addresses update existing leads. New contacts create leads.</p>
+          <p className="m3-help">{sample
+            ? "Syncing the same sample again updates its existing lead. No HubSpot account is contacted."
+            : "Matching CRM IDs or email addresses update existing leads. New contacts create leads."}</p>
         </>}
       </div>}
     </>}
     {error && <Notice>{error}</Notice>}
+    {error && !busy && (page || sample) && (
+      page?.connection==="personal" && !personal
+        ? <button className="m3-btn" onClick={onConnect}>Reconnect HubSpot</button>
+        : <button className="m3-btn" onClick={()=>fetchPage(page?.params.after,sample?"sample":page.connection)}>Refresh preview</button>
+    )}
     {busy && <p className="m3-busy" role="status">{busy}</p>}
     <div className="m3-form-end"><button className="m3-btn" disabled={Boolean(busy)} onClick={onClose}>{receipt?"Done":"Cancel"}</button>
       {records?.length>0 && <button className="m3-btn primary" disabled={Boolean(busy)||!selected.size} onClick={commit}><Icon name="sync" size={16}/>Sync {selected.size} {selected.size===1?"contact":"contacts"}</button>}
@@ -149,6 +176,7 @@ export default function Integrations({ user, onRefresh, stages, requested, clear
   const [working,setWorking]=useState(false);
   const personal=Boolean(capabilities.data?.hubspot_personal_connected);
   const configured=Boolean(capabilities.data?.hubspot_configured);
+  const canSample=Boolean(capabilities.data?.hubspot_sample_available);
   useEffect(()=>{
     if(!personal) return;
     const reload = capabilities.reload;
@@ -180,7 +208,7 @@ export default function Integrations({ user, onRefresh, stages, requested, clear
     <div className="m3-cover m3-crm-cover"><div className="m3-routing-art" aria-hidden="true">
       <i/><i/><i/><span><Icon name="plug" size={36}/></span></div>
       <div className="m3-cover-copy"><span className="m3-cap"><Icon name="sync" size={16}/>Contact synchronization</span><h2>Connection center</h2>
-      <p>{latest ? `Last sync · ${providers[latest.crm_platform]?.name || latest.crm_platform} · ${dateLabel(latest.created_at)}` : "Review contact changes before they reach your pipeline."}</p></div></div>
+      <p>{latest ? `Last sync · ${providerName(latest.crm_platform)} · ${dateLabel(latest.created_at)}` : "Review contact changes before they reach your pipeline."}</p></div></div>
     {capabilities.error && <Notice retry={capabilities.reload}>Connection settings are unavailable. {capabilities.error}</Notice>}
     {problem && <Notice>{problem}</Notice>}
     {message && <p className="sg-hub-result" role="status">{message}</p>}
@@ -194,21 +222,26 @@ export default function Integrations({ user, onRefresh, stages, requested, clear
         {key==="hubspot" && !personal && <button className="m3-btn primary" onClick={connect} disabled={working || capabilities.loading}>
           <Icon name="plug" size={16}/>Connect HubSpot</button>}
         <button className={"m3-btn"+(key==="hubspot" && personal?" primary":"")} onClick={()=>setDialog({platform:key})}><Icon name="sync" size={16}/>Sync contacts</button>
+        {key==="hubspot" && canSample && <button className="m3-btn sg-sample-btn" disabled={working}
+          onClick={()=>setDialog({platform:"hubspot_sample"})}>
+          <Icon name="users" size={16}/>Try sample contacts
+        </button>}
         {key==="hubspot" && personal && <button className="m3-btn" disabled={working} onClick={()=>checkConnection(true)}>Disconnect</button>}
         {key==="hubspot" && configured && <button className="m3-btn" disabled={working} onClick={()=>checkConnection()}>Test workspace access</button>}
       </div>}
     </article>)}</div>
     <section className="m3-panel"><div className="m3-split"><h2>Sync history</h2><select aria-label="Filter sync history" value={filter} onChange={e=>setFilter(e.target.value)}>
-      <option value="">All sources</option><option value="hubspot">HubSpot</option><option value="salesforce">Salesforce</option><option value="generic">Generic</option></select></div>
+      <option value="">All sources</option><option value="hubspot">HubSpot</option>
+      {canSample && <option value="hubspot_sample">HubSpot sample</option>}<option value="salesforce">Salesforce</option><option value="generic">Generic</option></select></div>
       {logs.error && <Notice retry={logs.reload}>Sync history is unavailable. {logs.error}</Notice>}
-      {rows.length ? <ul className="m3-log">{rows.map(l=><li key={l.sync_id}><span className="m3-tile"><Icon name="sync" size={16}/></span><div><b>{providers[l.crm_platform]?.name || l.crm_platform}</b><small>{dateLabel(l.created_at)}</small></div>
+      {rows.length ? <ul className="m3-log">{rows.map(l=><li key={l.sync_id}><span className="m3-tile"><Icon name="sync" size={16}/></span><div><b>{providerName(l.crm_platform)}</b><small>{dateLabel(l.created_at)}</small></div>
         <span>{l.records_created} created · {l.records_updated} updated</span><span className="m3-tag">{l.status}</span></li>)}</ul> :
         !logs.error && <p className="m3-help">{logs.loading?"Loading sync history…":"No syncs to show for this view."}</p>}
     </section>
     {connecting && <HubSpotConnect demo={user.demo} onClose={()=>setConnecting(false)} onConnected={()=>{
       setConnecting(false);capabilities.reload();setDialog(dialog || {platform:"hubspot"});
     }}/>}
-    {dialog && !connecting && <SyncDialog platform={dialog.platform} contact={dialog.contact} configured={configured} personal={personal}
+    {dialog && !connecting && <SyncDialog key={dialog.platform} platform={dialog.platform} contact={dialog.contact} configured={configured} personal={personal}
       stages={stages} onConnect={connect} onConnectionChange={capabilities.reload}
       onClose={()=>setDialog(null)} onCommit={()=>{logs.reload();onRefresh();}}/>}
   </section>;

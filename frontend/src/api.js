@@ -1,5 +1,12 @@
 import { request } from "./session";
 
+function hubspotPage(connection, params) {
+  const paths = { personal: "session/", workspace: "", sample: "sample/" };
+  if (!Object.hasOwn(paths, connection)) throw Error("Choose a HubSpot connection.");
+  const query = new URLSearchParams(params).toString();
+  return "/integrations/crm/hubspot/" + paths[connection] + "contacts" + (query ? "?" + query : "");
+}
+
 export const api = {
   salesDashboardOverview: (months=6) => request("/dashboard/overview?months="+months),
   capabilities: () => request("/integrations/crm/capabilities"),
@@ -10,8 +17,10 @@ export const api = {
     method:"POST", body:JSON.stringify({access_token}), cache:"no-store",
   }),
   disconnectHubspot: () => request("/integrations/crm/hubspot/session", {method:"DELETE", cache:"no-store"}),
-  hubspotContacts: (params = {}, personal = false) =>
-    request("/integrations/crm/hubspot/" + (personal ? "session/" : "") + "contacts?" + new URLSearchParams(params), {cache:"no-store"}),
+  hubspotContacts: (connection, params) => request(hubspotPage(connection, params), {cache:"no-store"}),
+  importHubspot: ({connection, params, version}, ids) => request(hubspotPage(connection, params), {
+    method:"POST", cache:"no-store", body:JSON.stringify({contact_ids:ids, page_version:version}),
+  }),
   syncContacts: (platform, records) =>
     request(`/integrations/crm/${platform}/sync`, {
       method: "POST", body: JSON.stringify({ records }),

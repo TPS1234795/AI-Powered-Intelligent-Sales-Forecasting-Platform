@@ -211,3 +211,70 @@ def test_no_secret_echo_and_demo_local_only(client, provider, monkeypatch):
     assert revoked.status_code == 409 and PERSONAL_KEY not in revoked.text
     assert not local.get(CRM + "/capabilities").json()["hubspot_personal_connected"]
     assert local.delete(PERSONAL).status_code == 204
+
+
+def test_sample_sync_preview_selection_and_repeat(client, provider, monkeypatch):
+    calls, _ = provider
+    monkeypatch.setattr("backend.routers.crm.production", False)
+    api, _ = signed_in(demo=True, local=True)
+    path = HUBSPOT + "/sample/contacts"
+    assert api.get(CRM + "/capabilities").json()["hubspot_sample_available"]
+    page = api.get(path).json()
+    assert len(page["records"]) == 3 and not api.get(CRM + "/logs").json()
+    chosen = page["records"][1]
+    body = {"contact_ids": [chosen["external_id"]], "page_version": page["page_version"]}
+    assert client.get(path).status_code == client.post(path, json=body).status_code == 403
+    assert api.post(path, json=dict(body, contact_ids=["123"])).status_code == 409
+    assert api.post(path, json=dict(body, contact_ids=[])).status_code == 422
+    assert api.post(path, json=dict(body, contact_ids=body["contact_ids"] * 2)).status_code == 422
+    assert api.post(path, json=dict(body, records=page["records"])).status_code == 422
+    assert not api.get(CRM + "/logs").json()
+    assert api.post(path, json=body).json()["records_created"] == 1
+    assert api.post(path, json=body).json()["records_updated"] == 1
+    leads = api.get("/api/leads").json()
+    assert len(leads) == 1 and leads[0]["email"] == chosen["email"]
+    mapping, = api.get(CRM + "/mappings").json()
+    assert mapping["crm_platform"] == "hubspot_sample"
+    assert all(log["crm_platform"] == "hubspot_sample" for log in api.get(CRM + "/logs").json())
+    single = api.get(path, params={"external_id": mapping["external_id"]}).json()
+    assert single["records"] == [chosen]
+    # A numeric ID from the sample collection must never overwrite a real import.
+    live = {"external_id": mapping["external_id"], "company_name": "Another company"}
+    assert api.post(HUBSPOT + "/sync", json={"records": [live]}).json()["records_created"] == 1
+    assert len(api.get("/api/leads").json()) == 2
+    monkeypatch.setattr("backend.routers.crm.production", True)
+    assert not api.get(CRM + "/capabilities").json()["hubspot_sample_available"]
+    assert api.post(path, json=body).status_code == 403
+    assert not calls
+
+
+@pytest.mark.parametrize("personal", [True, False])
+def test_server_rechecks_preview_before_selected_sync(client, provider, monkeypatch, personal):
+    calls, responses = provider
+    api, _ = signed_in("salesperson" if personal else "admin")
+    path = (PERSONAL if personal else HUBSPOT) + "/contacts?after=87"
+    monkeypatch.setenv("HUBSPOT_ACCESS_TOKEN", SERVER_KEY)
+    if personal:
+        responses.append(httpx.Response(200, json={"results": []}))
+        assert api.post(PERSONAL, json={"access_token": PERSONAL_KEY}).is_success
+    contacts = [{"id": "87", "properties": {"company": "One"}},
+                {"id": "94", "properties": {"company": "Two"}}]
+    original = httpx.Response(200, json={"results": contacts})
+    changed = httpx.Response(200, json={"results": [{"id": "94", "properties": {"company": "Changed"}}]})
+    responses += [original, changed, original]
+    page = api.get(path).json()
+    body = {"contact_ids": ["94"], "page_version": page["page_version"]}
+    assert client.post(path, json=body).status_code == 403  # insecure HTTP or missing admin role
+    other, _ = signed_in()
+    assert other.post(path, json=body).status_code == (409 if personal else 403)
+    assert api.post(path, json=body).status_code == 409
+    assert not api.get(CRM + "/logs").json()
+    assert api.post(path, json=body).json()["records_created"] == 1
+    assert all(call[2]["after"] == "87" for call in calls[-3:])
+    assert all(call[1] == "Bearer " + (PERSONAL_KEY if personal else SERVER_KEY) for call in calls)
+    lead, = api.get("/api/leads").json()
+    assert lead["company_name"] == "Two"
+    if personal:
+        assert api.delete(PERSONAL).is_success
+        assert api.post(path, json=body).status_code == 409
+        assert len(api.get(CRM + "/logs").json()) == 1

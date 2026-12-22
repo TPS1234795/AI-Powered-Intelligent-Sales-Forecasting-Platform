@@ -13,7 +13,7 @@ from backend.auth import admin, check_browser, current_user, production
 from backend.database import get_db
 from backend import models
 
-from backend.schemas_m3 import CRMSyncRequest, HubSpotSelection
+from backend.schemas_m3 import CRMSyncRequest
 from backend.services.crm_service import sync_contacts
 from backend.services.hubspot import HubSpotAccessError, HubSpotService, server_token
 from backend.services.hubspot_sessions import hubspot_sessions
@@ -127,7 +127,6 @@ def capabilities(response: Response, user=Depends(current_user), db: Session = D
     return {
         "hubspot_access": access,
         "hubspot_configured": access == "configured",
-        "hubspot_sample_available": user.demo and not production,
         "hubspot_personal_connected": bool(hubspot_sessions.get(db.info["session_id"])),
         "transcription_configured": bool(os.getenv("GROQ_API_KEY", "").strip()),
     }
@@ -174,7 +173,7 @@ async def connect_hubspot(request: Request, response: Response, db: Session = De
     token = payload.get("access_token") if isinstance(payload, dict) else None
     token = token.strip() if isinstance(token, str) else ""
     if not token or not token.isascii() or not token.isprintable() or " " in token:
-        raise HTTPException(422, "Enter a valid HubSpot Service Key or private app token.")
+        raise HTTPException(422, "Enter a valid HubSpot private app token.")
     await HubSpotService(token).get_status()
     session_id = db.info["session_id"]
     if not db.scalar(select(LoginSession.id).where(
@@ -200,44 +199,10 @@ async def personal_contacts(
     if not token:
         raise HTTPException(409, "Reconnect HubSpot to preview contacts for this session.")
     try:
-        page = await HubSpotService(token).preview(after=after, external_id=external_id)
-        if hubspot_sessions.get(session_id) != token:
-            raise HTTPException(409, "The HubSpot connection changed. Reconnect and preview again.")
-        return page
+        return await HubSpotService(token).preview(after=after, external_id=external_id)
     except HubSpotAccessError as exc:
         hubspot_sessions.disconnect(session_id, expected_token=token)
         raise HTTPException(409, f"{exc.detail} Reconnect HubSpot to continue.") from None
-
-
-@router.get("/hubspot/sample/contacts")
-def sample_contacts(response: Response, external_id: str = None, user=Depends(current_user)):
-    if production or not user.demo:
-        raise HTTPException(403, "Sample contacts are available only in the local demo workspace.")
-    response.headers["Cache-Control"] = "no-store"
-    return HubSpotService.sample_preview(external_id)
-
-
-# Each POST reads the same page as the corresponding GET with the same access checks.
-# The generic /{platform}/sync route remains available for CSV/JSON imports.
-@router.post("/hubspot/sample/contacts", dependencies=[Depends(check_browser)])
-def import_sample_contacts(
-    selection: HubSpotSelection, page=Depends(sample_contacts), db: Session = Depends(get_db)
-):
-    return HubSpotService.import_selection(db, page, selection, sample=True)
-
-
-@router.post("/hubspot/contacts", dependencies=[Depends(admin), Depends(check_browser)])
-def import_workspace_contacts(
-    selection: HubSpotSelection, page=Depends(preview_contacts), db: Session = Depends(get_db)
-):
-    return HubSpotService.import_selection(db, page, selection)
-
-
-@router.post("/hubspot/session/contacts", dependencies=[Depends(personal_access), Depends(check_browser)])
-def import_personal_contacts(
-    selection: HubSpotSelection, page=Depends(personal_contacts), db: Session = Depends(get_db)
-):
-    return HubSpotService.import_selection(db, page, selection)
 
 
 @router.get("/mappings")

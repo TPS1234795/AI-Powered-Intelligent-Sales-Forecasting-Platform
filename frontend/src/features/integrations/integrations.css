@@ -18,7 +18,3 @@
 .sg-review-list .sg-select:hover,.sg-review-list .sg-select:focus-within {background:var(--blue-soft)}
 .sg-select small {display:block; font-weight:450; font-size:.84rem; color:var(--muted); margin-top:.22rem}
 .sg-large-type .m3-providers {grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
-.sg-hub-guide {display:grid; gap:.5rem}
-.sg-hub-guide a {display:inline-flex; align-items:center; gap:.3rem; width:fit-content}
-.sg-hub-guide code {font-size:.92em; color:var(--blue); overflow-wrap:anywhere}
-.sg-hub-actions .sg-sample-btn {border-style:dashed; color:var(--blue)}

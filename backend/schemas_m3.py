@@ -1,7 +1,7 @@
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 # CRM Lead Request Schema
@@ -27,13 +27,6 @@ class CRMLeadPayload(BaseModel):
     lead_status: Optional[str] = None
     notes: Optional[str] = None
     company_name_inferred: bool = False
-
-
-class HubSpotSelection(BaseModel):
-    """The browser identifies reviewed contacts. Contact fields come from the provider."""
-    model_config = ConfigDict(extra="forbid")
-    contact_ids: List[str] = Field(min_length=1, max_length=100)
-    page_version: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 # CRM Synchronization Request
